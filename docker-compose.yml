@@ -1,8 +1,12 @@
-name: movie-booking
+name: ttcsn-movie_system
 
-# Chạy toàn bộ hệ thống: RabbitMQ + Eureka + 7 service Java + frontend Nginx.
-#   docker compose up -d --build
-# Đọc thêm README mục "Chạy nhanh bằng Docker".
+# File compose duy nhất của hệ thống: RabbitMQ + Eureka + 7 service Java + frontend.
+# Chạy toàn bộ:  docker compose up -d --build
+# Xem log:       docker compose logs -f <service>
+# Dừng:          docker compose down
+# Không cần script .sh: compose tự đọc .env ở thư mục này để lấy JWT_SECRET,
+# INTERNAL_TOKEN, SEPAY_WEBHOOK_API_KEY, GOOGLE_CLIENT_ID.
+# Database là Supabase dùng chung (xem application.yml của từng service).
 
 x-common-env: &common-env
   SERVER_ADDRESS: 0.0.0.0
@@ -37,11 +41,15 @@ services:
       timeout: 5s
       retries: 10
 
-  redis:
-    image: redis:7-alpine
+  # Hộp thư dev: nhận mọi email notification-service gửi (SMTP 1025, xem tại
+  # http://localhost:8025). Muốn gửi mail thật thì đặt MAIL_* trong .env trỏ tới
+  # SMTP của bạn (Gmail/Brevo/...).
+  mailpit:
+    image: axllent/mailpit:v1.21
     restart: unless-stopped
     ports:
-      - "16379:6379"   # dự phòng cho giữ ghế, hiện code chưa dùng
+      - "8025:8025"    # Web UI + API xem mail
+      - "1025:1025"    # SMTP nội bộ cho notification-service
 
   eureka-server:
     <<: *backend
@@ -131,6 +139,16 @@ services:
       <<: *common-env
       SPRING_RABBITMQ_HOST: rabbitmq
       EUREKA_HOSTNAME: notification-service
+      # Mail vé sau khi thanh toán SUCCESS (mặc định gửi vào Mailpit ở trên).
+      MAIL_ENABLED: ${MAIL_ENABLED:-true}
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-false}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@cineroom.local}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-CineRoom}
 
   api-gateway:
     <<: *backend

@@ -51,7 +51,7 @@ API Gateway :8080  (routes /api/** theo service)
     +-> notification-service :8087 (Nhận event)          <-- RabbitMQ
 
 RabbitMQ "payment.completed" --> booking-service (PAID/CANCELLED + trả ghế)
-                             --> notification-service (gửi vé)
+                             --> notification-service (gửi email vé cho người đặt)
 ```
 
 Quy ước API: các endpoint dạng **verb-path** dưới gateway `/api/**` (ví dụ `POST /api/createBooking`); endpoint nội bộ `/internal/**` chỉ dành cho giao tiếp giữa các service.
@@ -66,7 +66,7 @@ Quy ước API: các endpoint dạng **verb-path** dưới gateway `/api/**` (v�
 | booking-service | 8082 | Booking, BookingDetail | Saga orchestrator-lite: kiểm user/suất/phòng, chốt ghế, tạo Booking PENDING; consume `payment.completed` |
 | user-service | 8084 | User, Auth | CRUD người dùng; đăng ký/đăng nhập JWT (`/api/auth/**`); expose `/internal/users/{id}/exists` |
 | payment-service | 8086 | Payment | Tạo QR SePay, lưu lịch sử vào `payments` (PENDING/SUCCESS/FAILED), chống trùng webhook, publish `payment.completed` |
-| notification-service | 8087 | Notification | Consume `payment.completed`, gửi vé (hiện log) |
+| notification-service | 8087 | Notification | Consume `payment.completed`, gửi email xác nhận vé cho người đặt |
 
 ## Cấu trúc repository
 
@@ -82,11 +82,9 @@ movie-booking-system/
 ├── notification-service/   # Notification :8087
 ├── common/                 # DTO/event/exception dùng chung
 ├── frontend-react/         # Giao diện React + Vite (:5173, proxy /api/**)
-├── docker-compose.yml      # Cách chạy nhanh: RabbitMQ + 7 service Java + frontend
+├── docker-compose.yml      # File compose duy nhất: RabbitMQ + Eureka + 7 service Java + frontend
 ├── Dockerfile              # Build chung 1 image chứa 7 jar backend
 ├── frontend-react/Dockerfile  # Build React + Nginx (proxy /api → gateway)
-├── run-services.sh         # Chạy 7 service nền
-├── stop-services.sh        # Dừng toàn bộ service
 ├── postman_collection_v3.json  # Bộ kiểm thử E2E qua gateway :8080
 └── pom.xml                 # Parent pom
 ```
@@ -104,10 +102,34 @@ docker compose up -d --build
 - Lần đầu build khoảng **3–6 phút** (Maven + npm trong Docker), các lần sau dùng cache.
 - Mở **http://localhost:5173** để dùng hệ thống.
 - Gateway: **http://localhost:8080** · RabbitMQ UI: **http://localhost:15672** (guest/guest).
-- Lệnh hữu ích: `docker compose logs -f api-gateway` (xem log) · `docker compose stop` (dừng giữ container) · `docker compose down` (dừng + xoá container, thêm `-v` để xoá dữ liệu RabbitMQ/Redis).
-- Lưu ý: khi chạy bằng Docker thì **không dùng** `./stop-services.sh` hay thoát `npm run dev` — những lệnh đó chỉ dành cho cách chạy thủ công. Docker chạy ngầm (`-d`), muốn dừng phải dùng `docker compose down`.
-- Trước khi chạy, tắt service local để không trùng cổng (`./stop-services.sh`, `Ctrl+C` ở `npm run dev`). Cần ~4 GB RAM trống.
+- Lệnh hữu ích: `docker compose logs -f api-gateway` (xem log) · `docker compose stop` (dừng giữ container) · `docker compose down` (dừng + xoá container, thêm `-v` để xoá dữ liệu RabbitMQ).
 - Muốn đổi `JWT_SECRET`/`INTERNAL_TOKEN` (production): tạo file `.env` cạnh `docker-compose.yml` rồi `docker compose up -d` lại — gateway và user-service phải dùng cùng `JWT_SECRET`. Muốn dùng DB khác Supabase, thêm `SPRING_DATASOURCE_URL/USERNAME/PASSWORD` vào `.env`.
+
+### Email xác nhận vé
+
+Khi thanh toán thành công, `payment-service` publish `payment.completed` → `notification-service`
+lấy email người đặt từ `user-service` (`GET /internal/users/{id}/contact`) rồi gửi mail
+"Xác nhận thanh toán vé" kèm mã đơn, số tiền, thời điểm thanh toán.
+
+- **Mặc định (dev)**: `docker-compose.yml` đã có **Mailpit** — mail không ra ngoài mà xem tại
+  **http://localhost:8025**. Không cần cấu hình gì.
+- **Gửi mail thật**: thêm vào `.env` (xem mẫu trong `.env.example`):
+
+```bash
+MAIL_HOST=smtp.gmail.com
+MAIL_PORT=587
+MAIL_USERNAME=your-account@gmail.com
+MAIL_PASSWORD=app-password-16-ky-tu   # App Password, bật 2FA trước
+MAIL_SMTP_AUTH=true
+MAIL_SMTP_STARTTLS=true
+MAIL_FROM=your-account@gmail.com
+```
+
+rồi `docker compose up -d notification-service`.
+
+- Mail chỉ gửi khi event `SUCCESS`; event `FAILED` chỉ log. Nếu SMTP chưa cấu hình hoặc lỗi,
+  listener vẫn hoàn tất (không redeliver vô hạn), chỉ ghi log cảnh báo.
+- `MAIL_ENABLED=false` để tắt hoàn toàn.
 
 ### Áp migration database
 
@@ -121,13 +143,15 @@ psql "$SUPABASE_DB_URL" -f database/migrations/003_phone_varchar12.sql
 
 Script idempotent, chạy lại không lỗi. Sau khi áp migration, khởi động lại các service backend.
 
-## Chạy không qua Docker (tuỳ chọn)
+## Chạy riêng từng service khi phát triển (tuỳ chọn)
 
-Yêu cầu: **JDK 21 + Maven**, **Node.js ≥ 20.19 (hoặc ≥ 22.12)**, RabbitMQ chạy sẵn (`docker compose up -d rabbitmq`).
+Không còn script `.sh`: hạ tầng dùng compose, code Java chạy bằng IDE hoặc Maven.
+Yêu cầu **JDK 21 + Maven**, **Node.js ≥ 20.19 (hoặc ≥ 22.12)**.
 
 ```bash
-mvn -DskipTests install     # build 8 module backend
-./run-services.sh           # chạy nền 7 service, log tại logs/<service>.log; dừng: ./stop-services.sh
+docker compose up -d rabbitmq eureka-server   # hạ tầng tối thiểu
+mvn -DskipTests install                       # build 8 module backend
+mvn -pl movie-service spring-boot:run         # chạy service cần debug, lặp lại cho service khác
 cd frontend-react && npm install && npm run dev
 ```
 
