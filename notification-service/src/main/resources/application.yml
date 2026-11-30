@@ -8,9 +8,31 @@ spring:
     username: guest
     password: guest
 
+  # SMTP gửi mail vé. Để trống MAIL_HOST = không gửi (chỉ log), service vẫn chạy bình thường.
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:true}
+          starttls:
+            enable: ${MAIL_SMTP_STARTTLS:true}
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
+
 server:
   port: 8087
   shutdown: graceful
+
+notification:
+  mail:
+    enabled: ${MAIL_ENABLED:true}
+    from: ${MAIL_FROM:no-reply@cineroom.local}
+    from-name: ${MAIL_FROM_NAME:CineRoom}
 
 eureka:
   instance:
@@ -18,4 +40,3 @@ eureka:
   client:
     service-url:
       defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
-

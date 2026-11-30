@@ -6,6 +6,7 @@ package com.ttcsn.notification.listener;
 
 import com.ttcsn.common.event.PaymentCompletedEvent;
 import com.ttcsn.notification.config.RabbitMQConfig;
+import com.ttcsn.notification.service.TicketMailService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,6 +21,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class PaymentCompletedListener {
 
+    private final TicketMailService ticketMailService;
+
     @RabbitListener(queues = RabbitMQConfig.NOTIFICATION_QUEUE)
     public void onPaymentCompleted(PaymentCompletedEvent event) {
         if (!PaymentCompletedEvent.STATUS_SUCCESS.equalsIgnoreCase(event.status())) {
@@ -27,7 +30,8 @@ public class PaymentCompletedListener {
                     event.bookingId());
             return;
         }
-        log.info("[notification-service] Đã gửi Email vé cho khách hàng (bookingId={}, userId={}, tổng tiền={}, paymentTime={})",
+        log.info("[notification-service] Nhận event SUCCESS (bookingId={}, userId={}, tổng tiền={}, paymentTime={}) — chuẩn bị gửi email vé",
                 event.bookingId(), event.userId(), event.amount(), event.paymentTime());
+        ticketMailService.sendTicket(event);
     }
 }
