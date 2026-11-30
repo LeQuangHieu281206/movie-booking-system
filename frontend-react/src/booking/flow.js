@@ -37,7 +37,7 @@ export async function readInventory(api, showtimeId, options) {
     !Array.isArray(seats) ||
     seats.some((seat) => !sameId(seat.showtimeId, showtimeId))
   )
-    throw new Error("Dữ liệu ghế không thuộc suất chiếu đang chọn.");
+    throw new Error("Sơ đồ ghế không khớp suất chiếu đang chọn. Vui lòng tải lại trang.");
   return { show, seats, loadedAt: Date.now() };
 }
 
@@ -106,7 +106,7 @@ function assertBookingShape(value) {
     Number(value.totalAmount) <= 0
   ) {
     throw new Error(
-      "Thông tin booking trả về không khớp. Đã dừng thao tác để tránh tác động nhầm vé.",
+      "Thông tin đơn đặt vé trả về không khớp. Đã dừng thao tác để tránh ảnh hưởng nhầm tới vé.",
     );
   }
 }
@@ -125,7 +125,7 @@ export function assertBooking(value, expected) {
       value.bookingCode !== expected.bookingCode)
   ) {
     throw new Error(
-      "Thông tin booking trả về không khớp. Đã dừng thao tác để tránh tác động nhầm vé.",
+      "Thông tin đơn đặt vé trả về không khớp. Đã dừng thao tác để tránh ảnh hưởng nhầm tới vé.",
     );
   }
   return value;

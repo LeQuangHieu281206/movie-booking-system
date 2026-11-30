@@ -131,7 +131,7 @@ test("API sai suất hoặc lẫn ghế khác suất phải dừng", async () =>
       },
       7,
     ),
-    /không thuộc/,
+    /không khớp|không thuộc/,
   );
 });
 test("Phản hồi booking sai chủ sở hữu hoặc sai ID không được xử lý tiếp", () => {

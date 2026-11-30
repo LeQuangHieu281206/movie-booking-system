@@ -46,7 +46,7 @@ public class GenreServiceImpl implements GenreService {
     @Transactional
     public GenreResponse createGenre(GenreRequest request) {
         if (genreRepository.existsByName(request.name())) {
-            throw new IllegalArgumentException("Tên thể loại đã tồn tại: " + request.name());
+            throw new IllegalArgumentException("Thể loại \"" + request.name() + "\" đã tồn tại. Vui lòng chọn tên khác.");
         }
         Genre genre = new Genre();
         genre.setName(request.name());
@@ -58,7 +58,7 @@ public class GenreServiceImpl implements GenreService {
     public GenreResponse updateGenre(Long genreId, GenreRequest request) {
         Genre genre = findGenreOrThrow(genreId);
         if (!genre.getName().equals(request.name()) && genreRepository.existsByName(request.name())) {
-            throw new IllegalArgumentException("Tên thể loại đã tồn tại: " + request.name());
+            throw new IllegalArgumentException("Thể loại \"" + request.name() + "\" đã tồn tại. Vui lòng chọn tên khác.");
         }
         genre.setName(request.name());
         return toResponse(genreRepository.save(genre));

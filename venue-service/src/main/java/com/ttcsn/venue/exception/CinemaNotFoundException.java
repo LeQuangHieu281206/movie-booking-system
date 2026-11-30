@@ -11,7 +11,7 @@ import com.ttcsn.common.exception.NotFoundException;
  */
 public class CinemaNotFoundException extends NotFoundException {
     public CinemaNotFoundException(Long cinemaId) {
-        super("Không tìm thấy rạp với cinemaId = " + cinemaId);
+        super("Không tìm thấy rạp bạn chọn. Rạp có thể đã bị xoá.");
     }
     public CinemaNotFoundException(String message) {
         super(message);

@@ -99,7 +99,7 @@ function Workspace() {
           auth.logout();
           setUser(null);
           setUserError("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
-        } else setUserError(`Chưa tải lại được hồ sơ: ${error.message}`);
+        } else setUserError("Chưa tải lại được hồ sơ của bạn. Vui lòng thử lại sau ít phút.");
       });
     return () => {
       active = false;

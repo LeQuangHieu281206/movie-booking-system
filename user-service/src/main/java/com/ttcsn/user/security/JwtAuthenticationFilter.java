@@ -32,7 +32,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String AUTHORIZATION_HEADER = "Authorization";
     private static final String BEARER_PREFIX = "Bearer ";
-    private static final String GENERIC_TOKEN_ERROR = "Token khong hop le hoac da het han";
+    private static final String GENERIC_TOKEN_ERROR = "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
 
     private final JwtService jwtService;
 

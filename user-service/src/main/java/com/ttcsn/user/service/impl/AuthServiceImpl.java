@@ -41,9 +41,9 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
 
-    private static final String GENERIC_LOGIN_ERROR = "Email hoặc mật khẩu không đúng";
-    private static final String TOKEN_REJECTED = "Refresh token không hợp lệ hoặc đã hết hạn";
-    private static final String GOOGLE_TOKEN_REJECTED = "Google ID Token không hợp lệ hoặc đã hết hạn";
+    private static final String GENERIC_LOGIN_ERROR = "Email hoặc mật khẩu không đúng. Vui lòng thử lại.";
+    private static final String TOKEN_REJECTED = "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+    private static final String GOOGLE_TOKEN_REJECTED = "Đăng nhập Google không thành công. Vui lòng thử lại.";
     private static final String TOKEN_TYPE = "Bearer";
     private static final String AUTH_PROVIDER_LOCAL = "LOCAL";
     private static final String AUTH_PROVIDER_GOOGLE = "GOOGLE";
@@ -188,7 +188,7 @@ public class AuthServiceImpl implements AuthService {
                 GoogleIdToken.Payload payload = idToken.getPayload();
                 if (Boolean.FALSE.equals(payload.getEmailVerified())) {
                     log.warn("Email Google chưa được xác minh cho subject={}", payload.getSubject());
-                    throw new InvalidTokenException("Tài khoản Google chưa xác minh email");
+                    throw new InvalidTokenException("Email của tài khoản Google chưa được xác minh. Vui lòng xác minh rồi thử lại.");
                 }
                 return extractProfile(
                         payload.getEmail(),
@@ -227,7 +227,7 @@ public class AuthServiceImpl implements AuthService {
                 throw new InvalidTokenException(GOOGLE_TOKEN_REJECTED);
             }
             if (Boolean.FALSE.equals(payload.getEmailVerified())) {
-                throw new InvalidTokenException("Tài khoản Google chưa xác minh email");
+                throw new InvalidTokenException("Email của tài khoản Google chưa được xác minh. Vui lòng xác minh rồi thử lại.");
             }
             return extractProfile(
                     payload.getEmail(),

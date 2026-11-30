@@ -64,10 +64,10 @@ public class PaymentService {
     @Transactional
     public String createSePayPayment(Long bookingId, Long userId) {
         if (bookingId == null) {
-            throw new IllegalArgumentException("bookingId không được để trống");
+            throw new IllegalArgumentException("Thiếu thông tin đơn đặt vé. Vui lòng thử lại.");
         }
         if (userId == null) {
-            throw new IllegalArgumentException("Thiếu X-User-Id");
+            throw new IllegalArgumentException("Không xác định được người dùng. Vui lòng đăng nhập lại.");
         }
 
         BookingPaymentView booking = loadOwnedPendingBooking(bookingId, userId);
@@ -218,16 +218,16 @@ public class PaymentService {
         try {
             booking = bookingClient.getBooking(bookingId);
         } catch (FeignException.NotFound ex) {
-            throw new NotFoundException("Không tìm thấy đơn đặt vé với bookingId = " + bookingId);
+            throw new NotFoundException("Không tìm thấy đơn đặt vé. Đơn có thể đã bị xoá.");
         }
         if (booking == null || !Objects.equals(booking.userId(), userId)) {
-            throw new NotFoundException("Không tìm thấy đơn đặt vé với bookingId = " + bookingId);
+            throw new NotFoundException("Không tìm thấy đơn đặt vé. Đơn có thể đã bị xoá.");
         }
         if (!"PENDING".equals(booking.status())) {
-            throw new ConflictException("Đơn đặt vé không ở trạng thái chờ thanh toán");
+            throw new ConflictException("Đơn này không còn ở trạng thái chờ thanh toán. Vui lòng kiểm tra lại vé của bạn.");
         }
         if (booking.totalAmount() == null || booking.totalAmount().signum() <= 0) {
-            throw new ConflictException("Đơn đặt vé chưa có số tiền hợp lệ");
+            throw new ConflictException("Đơn đặt vé chưa có số tiền hợp lệ. Vui lòng tạo lại đơn.");
         }
         return booking;
     }

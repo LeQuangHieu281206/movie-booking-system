@@ -36,7 +36,7 @@ export default function ResourceForm({ api, resource, row, ctx, state, onClose, 
       else await api.admin.create(resource.createPath, payload);
       onSaved(editing ? "Đã cập nhật thành công." : "Đã thêm mới thành công.");
     } catch (cause) {
-      setError(cause.message || "Không lưu được dữ liệu.");
+      setError(cause.message || "Chưa lưu được. Vui lòng kiểm tra lại thông tin và thử lại.");
     } finally {
       setBusy(false);
     }

@@ -54,7 +54,7 @@ export default function ProfilePanel({ auth, api, user, onUser }) {
       auth.updateUser(updated);
       setSuccess("Đã cập nhật thông tin cá nhân.");
     } catch (cause) {
-      setError(cause.message || "Không cập nhật được thông tin. Thử lại sau.");
+      setError(cause.message || "Chưa cập nhật được thông tin. Vui lòng thử lại sau ít phút.");
     } finally {
       setBusy(false);
     }
@@ -83,7 +83,7 @@ export default function ProfilePanel({ auth, api, user, onUser }) {
       setConfirmPassword("");
       setPasswordSuccess("Đã đổi mật khẩu.");
     } catch (cause) {
-      setPasswordError(cause.message || "Không đổi được mật khẩu. Thử lại sau.");
+      setPasswordError(cause.message || "Chưa đổi được mật khẩu. Vui lòng thử lại sau ít phút.");
     } finally {
       setPasswordBusy(false);
     }

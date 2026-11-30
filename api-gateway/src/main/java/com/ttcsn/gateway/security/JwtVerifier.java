@@ -43,17 +43,17 @@ public class JwtVerifier {
                 .parseSignedClaims(token);
 
         if (!Jwts.SIG.HS256.getId().equals(jws.getHeader().getAlgorithm())) {
-            throw new IllegalArgumentException("Unsupported JWT algorithm");
+            throw new IllegalArgumentException("Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.");
         }
 
         Claims claims = jws.getPayload();
         if (!TYPE_ACCESS.equals(claims.get(CLAIM_TYPE, String.class))) {
-            throw new IllegalArgumentException("Not an access token");
+            throw new IllegalArgumentException("Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.");
         }
 
         String role = claims.get(CLAIM_ROLE, String.class);
         if (role == null || !ALLOWED_ROLES.contains(role)) {
-            throw new IllegalArgumentException("Invalid role");
+            throw new IllegalArgumentException("Tài khoản không có quyền truy cập. Vui lòng đăng nhập lại.");
         }
 
         return new VerifiedUser(Long.valueOf(claims.getSubject()), role);

@@ -54,7 +54,7 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(DataIntegrityViolationException ex, HttpServletRequest request) {
-        return ErrorResponseFactory.build(HttpStatus.CONFLICT, "Dữ liệu vi phạm ràng buộc, vui lòng kiểm tra lại", request);
+        return ErrorResponseFactory.build(HttpStatus.CONFLICT, "Thông tin này đã tồn tại hoặc bị trùng. Vui lòng kiểm tra lại.", request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -65,7 +65,7 @@ public class ApiExceptionHandler {
         body.put("timestamp", OffsetDateTime.now());
         body.put("status", HttpStatus.BAD_REQUEST.value());
         body.put("error", HttpStatus.BAD_REQUEST.getReasonPhrase());
-        body.put("message", "Dữ liệu gửi lên không hợp lệ");
+        body.put("message", "Thông tin gửi lên chưa hợp lệ. Vui lòng kiểm tra lại.");
         body.put("path", request.getRequestURI());
         body.put("fieldErrors", fieldErrors);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
@@ -78,30 +78,30 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
-        String message = String.format("Tham số '%s' có giá trị '%s' không đúng kiểu dữ liệu yêu cầu", ex.getName(), ex.getValue());
+        String message = String.format("Giá trị '%s' của '%s' không hợp lệ. Vui lòng kiểm tra lại.", ex.getValue(), ex.getName());
         return ErrorResponseFactory.build(HttpStatus.BAD_REQUEST, message, request);
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<ErrorResponse> handleMissingParam(MissingServletRequestParameterException ex, HttpServletRequest request) {
-        String message = String.format("Thiếu tham số bắt buộc: %s", ex.getParameterName());
+        String message = String.format("Yêu cầu còn thiếu thông tin '%s'. Vui lòng thử lại.", ex.getParameterName());
         return ErrorResponseFactory.build(HttpStatus.BAD_REQUEST, message, request);
     }
 
     @ExceptionHandler(MissingRequestHeaderException.class)
     public ResponseEntity<ErrorResponse> handleMissingHeader(MissingRequestHeaderException ex, HttpServletRequest request) {
-        String message = String.format("Thiếu header bắt buộc: %s", ex.getHeaderName());
+        String message = String.format("Yêu cầu thiếu thông tin xác thực '%s'. Vui lòng đăng nhập lại.", ex.getHeaderName());
         return ErrorResponseFactory.build(HttpStatus.BAD_REQUEST, message, request);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleNotReadable(HttpMessageNotReadableException ex, HttpServletRequest request) {
-        return ErrorResponseFactory.build(HttpStatus.BAD_REQUEST, "Request body thiếu hoặc không đúng định dạng JSON", request);
+        return ErrorResponseFactory.build(HttpStatus.BAD_REQUEST, "Dữ liệu gửi lên không đọc được. Vui lòng kiểm tra lại nội dung.", request);
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGeneric(Exception ex, HttpServletRequest request) {
         log.error("Unhandled exception tại {}?{}", request.getRequestURI(), request.getQueryString(), ex);
-        return ErrorResponseFactory.build(HttpStatus.INTERNAL_SERVER_ERROR, "Đã có lỗi xảy ra, vui lòng thử lại sau", request);
+        return ErrorResponseFactory.build(HttpStatus.INTERNAL_SERVER_ERROR, "Hệ thống đang gặp sự cố. Vui lòng thử lại sau ít phút.", request);
     }
 }

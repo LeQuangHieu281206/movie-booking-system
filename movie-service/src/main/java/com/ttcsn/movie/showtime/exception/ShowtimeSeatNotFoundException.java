@@ -11,7 +11,7 @@ import com.ttcsn.common.exception.NotFoundException;
  */
 public class ShowtimeSeatNotFoundException extends NotFoundException {
     public ShowtimeSeatNotFoundException(Long showtimeSeatId) {
-        super("Không tìm thấy ghế trong suất chiếu với showtimeSeatId = " + showtimeSeatId);
+        super("Không tìm thấy ghế bạn chọn trong suất chiếu này.");
     }
     public ShowtimeSeatNotFoundException(String message) {
         super(message);

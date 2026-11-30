@@ -11,6 +11,6 @@ import com.ttcsn.common.exception.NotFoundException;
  */
 public class SeatNotFoundException extends NotFoundException {
     public SeatNotFoundException(Long seatId) {
-        super("Không tìm thấy ghế với seatId = " + seatId);
+        super("Không tìm thấy ghế bạn chọn. Ghế có thể đã bị xoá.");
     }
 }

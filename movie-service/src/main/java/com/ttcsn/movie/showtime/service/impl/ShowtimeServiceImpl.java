@@ -198,7 +198,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
     @Transactional
     public ShowtimeSeatView holdShowtimeSeat(Long showtimeId, Long seatId, Long userId) {
         if (userId == null) {
-            throw new IllegalArgumentException("Thiếu X-User-Id");
+            throw new IllegalArgumentException("Không xác định được người dùng. Vui lòng đăng nhập lại.");
         }
         String holdBy = String.valueOf(userId);
         OffsetDateTime holdUntil = OffsetDateTime.now().plus(HOLD_DURATION);
@@ -214,26 +214,26 @@ public class ShowtimeServiceImpl implements ShowtimeService {
                     null, null, null, SeatStatus.HOLDING.name(), holdUntil);
         }
         throwHoldRejection(showtimeId, seatId, holdBy);
-        throw new ConflictException("Ghế vừa được giữ bởi phiên khác. Chọn ghế khác.");
+        throw new ConflictException("Ghế này vừa được người khác giữ. Vui lòng chọn ghế khác.");
     }
 
     private void throwHoldRejection(Long showtimeId, Long seatId, String holdBy) {
         Showtime showtime = showtimeRepository.findById(showtimeId).orElse(null);
         if (showtime == null) {
-            throw new ConflictException("Suất chiếu không tồn tại.");
+            throw new ConflictException("Suất chiếu này không còn tồn tại. Vui lòng chọn suất khác.");
         }
         if (showtime.getStatus() != ShowtimeStatus.SCHEDULED) {
-            throw new ConflictException("Suất chiếu không còn nhận đặt vé (trạng thái " + showtime.getStatus() + ").");
+            throw new ConflictException("Suất chiếu này đã đóng bán vé. Vui lòng chọn suất khác.");
         }
         if (!showtime.getStartTime().isAfter(OffsetDateTime.now())) {
-            throw new ConflictException("Suất chiếu đã bắt đầu, không thể giữ ghế.");
+            throw new ConflictException("Suất chiếu này đã bắt đầu nên không thể giữ ghế. Vui lòng chọn suất khác.");
         }
         ShowtimeSeat row = showtimeSeatRepository.findByShowtime_ShowtimeIdAndSeatId(showtimeId, seatId).orElse(null);
         if (row == null) {
-            throw new ConflictException("Ghế không thuộc sơ đồ của phòng chiếu này.");
+            throw new ConflictException("Ghế bạn chọn không thuộc phòng chiếu của suất này. Vui lòng chọn ghế khác.");
         }
         if (row.getStatus() == SeatStatus.BOOKED) {
-            throw new ConflictException("Ghế này đã được đặt thành công.");
+            throw new ConflictException("Ghế này đã có người đặt. Vui lòng chọn ghế khác.");
         }
         ensureNotHeldByOther(row, holdBy);
     }
@@ -243,7 +243,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         if (row.getStatus() == SeatStatus.HOLDING
                 && !isHoldExpired(row, OffsetDateTime.now())
                 && !Objects.equals(holdBy, row.getHoldBy())) {
-            throw new ConflictException("Ghế đang được khách khác giữ. Chọn ghế khác.");
+            throw new ConflictException("Ghế này đang được người khác giữ. Vui lòng chọn ghế khác.");
         }
     }
 
@@ -251,7 +251,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
     @Transactional
     public ShowtimeSeatView releaseShowtimeSeat(Long showtimeId, Long seatId, Long userId, boolean admin) {
         if (userId == null) {
-            throw new IllegalArgumentException("Thiếu X-User-Id");
+            throw new IllegalArgumentException("Không xác định được người dùng. Vui lòng đăng nhập lại.");
         }
         String holdBy = String.valueOf(userId);
         if (!admin) {
@@ -278,7 +278,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
                     null, null, null, SeatStatus.AVAILABLE.name(), null);
         }
         if (row.getStatus() == SeatStatus.BOOKED) {
-            throw new ConflictException("Ghế đã được đặt thành công, không thể bỏ giữ. Hủy vé để trả ghế.");
+            throw new ConflictException("Ghế này đã được bán nên không thể bỏ giữ. Vui lòng huỷ vé nếu muốn trả ghế.");
         }
         ensureNotHeldByOther(row, holdBy);
         return new ShowtimeSeatView(null, showtimeId, seatId,
@@ -383,7 +383,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
 
     private RoomDto applyRequest(Showtime showtime, ShowtimeRequest request, Long currentShowtimeId) {
         if (!request.endTime().isAfter(request.startTime())) {
-            throw new IllegalArgumentException("endTime phải sau startTime");
+            throw new IllegalArgumentException("Giờ kết thúc phải sau giờ bắt đầu.");
         }
 
         boolean isOverlapped = showtimeRepository.existsOverlappingShowtime(
@@ -393,7 +393,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
                 currentShowtimeId
         );
         if (isOverlapped) {
-            throw new IllegalArgumentException("Phòng chiếu đã có suất chiếu khác trong khoảng thời gian này");
+            throw new IllegalArgumentException("Phòng chiếu này đã có suất chiếu khác trong khung giờ đó. Vui lòng chọn giờ khác.");
         }
 
         Movie movie = movieRepository.findById(request.movieId())
@@ -401,7 +401,7 @@ public class ShowtimeServiceImpl implements ShowtimeService {
 
         RoomDto room = venueClient.getRoom(request.roomId());
         if (room == null) {
-            throw new NotFoundException("Không tìm thấy phòng chiếu với roomId = " + request.roomId());
+            throw new NotFoundException("Không tìm thấy phòng chiếu bạn chọn. Phòng có thể đã bị xoá.");
         }
 
         showtime.setMovie(movie);

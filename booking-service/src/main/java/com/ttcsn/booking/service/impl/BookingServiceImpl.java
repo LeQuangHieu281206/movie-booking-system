@@ -88,7 +88,7 @@ public class BookingServiceImpl implements BookingService {
                     return period;
                 }
             }
-            throw new IllegalArgumentException("period chỉ nhận day, month hoặc year");
+            throw new IllegalArgumentException("Khoảng thống kê không hợp lệ: chỉ hỗ trợ day, month hoặc year.");
         }
 
         /** Mốc bắt đầu của kỳ, đã hạ về đầu ngày/tháng/năm. */
@@ -228,25 +228,25 @@ public class BookingServiceImpl implements BookingService {
     @Transactional
     public BookingResponse createBooking(BookingCreateRequest request, Long userId) {
         if (!userClient.userExists(userId)) {
-            throw new NotFoundException("Không tìm thấy người dùng với userId = " + userId);
+            throw new NotFoundException("Không tìm thấy người dùng. Vui lòng đăng nhập lại.");
         }
 
         ShowtimeView showtime;
         try {
             showtime = movieClient.getShowtimeById(request.showtimeId());
         } catch (feign.FeignException.NotFound ex) {
-            throw new NotFoundException("Không tìm thấy suất chiếu với showtimeId = " + request.showtimeId());
+            throw new NotFoundException("Suất chiếu bạn chọn không còn tồn tại. Vui lòng chọn suất khác.");
         }
 
         if (showtime.roomId() != null && venueClient.getRoom(showtime.roomId()) == null) {
-            throw new NotFoundException("Không tìm thấy phòng chiếu với roomId = " + showtime.roomId());
+            throw new NotFoundException("Phòng chiếu của suất này không còn tồn tại. Vui lòng chọn suất khác.");
         }
 
         // Client không gửi userId/totalAmount/holdBy; server tự tính.
         List<Long> seatIds = request.normalizedSeatIds();
         BigDecimal basePrice = showtime.basePrice();
         if (basePrice == null || basePrice.signum() <= 0) {
-            throw new ConflictException("Suất chiếu chưa có giá vé hợp lệ");
+            throw new ConflictException("Suất chiếu này chưa mở bán vé. Vui lòng chọn suất khác.");
         }
         BigDecimal totalAmount = basePrice.multiply(BigDecimal.valueOf(seatIds.size()));
         String holdBy = String.valueOf(userId);
@@ -255,7 +255,7 @@ public class BookingServiceImpl implements BookingService {
         SeatHoldResult hold = showtimeClient.holdSeats(
                 new SeatIdsRequest(request.showtimeId(), seatIds, holdBy));
         if (!hold.success()) {
-            throw new SeatAlreadyBookedException("Một hoặc nhiều ghế đã được đặt bởi người khác: "
+            throw new SeatAlreadyBookedException("Một số ghế bạn chọn vừa được người khác đặt. Vui lòng chọn ghế khác: "
                     + String.join(", ", hold.unavailableSeatIds().stream().map(String::valueOf).toList()));
         }
 
@@ -305,18 +305,18 @@ public class BookingServiceImpl implements BookingService {
         Booking booking = findOwnedBooking(id, userId, role);
         BookingStatus target = request.status();
         if (target == null) {
-            throw new IllegalArgumentException("Trạng thái không được để trống");
+            throw new IllegalArgumentException("Vui lòng chọn trạng thái cho đơn đặt vé.");
         }
         // PAID chỉ do payment listener đặt, không nhận từ API (kể cả ADMIN).
         if (target == BookingStatus.PAID) {
-            throw new ConflictException("PAID chỉ được đặt bởi payment listener");
+            throw new ConflictException("Trạng thái PAID do hệ thống thanh toán tự cập nhật, không thể đặt thủ công.");
         }
         if (target == booking.getStatus()) {
             return convertToResponse(booking);
         }
         if (!API_TRANSITIONS.getOrDefault(booking.getStatus(), Set.of()).contains(target)) {
             throw new ConflictException(
-                    "Không thể chuyển booking từ " + booking.getStatus() + " sang " + target);
+                    "Đơn đặt vé không thể chuyển sang trạng thái này. Vui lòng tải lại và thử lại.");
         }
         if (!Roles.isAdmin(role) && target != BookingStatus.CANCELLED) {
             throw new ForbiddenException("Bạn không có quyền thực hiện thao tác này");

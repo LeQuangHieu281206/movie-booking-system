@@ -24,7 +24,7 @@ function ConfirmDialog({ title, message, confirmLabel = "Xác nhận", onCancel,
     try {
       await onConfirm();
     } catch (cause) {
-      setError(cause.message || "Không thực hiện được thao tác.");
+      setError(cause.message || "Thao tác chưa thực hiện được. Vui lòng thử lại.");
     } finally {
       setBusy(false);
     }
@@ -433,7 +433,7 @@ export default function ResourcePanel({ api, resource, ctx, onRefsChanged }) {
         <Empty
           title={
             query || state.from || state.to
-              ? "Không tìm thấy bản ghi"
+              ? "Không tìm thấy dữ liệu bạn chọn"
               : `Chưa có ${resource.label.toLowerCase()}`
           }
         >

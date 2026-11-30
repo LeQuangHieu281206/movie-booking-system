@@ -32,7 +32,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class JwtServiceImpl implements JwtService {
 
-    private static final String GENERIC_TOKEN_ERROR = "Token khong hop le hoac da het han";
+    private static final String GENERIC_TOKEN_ERROR = "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
 
     private final JwtProperties jwtProperties;
 

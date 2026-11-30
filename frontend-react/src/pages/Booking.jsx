@@ -139,7 +139,7 @@ export default function Booking({
       if (posted && (!error.status || error.status >= 500)) {
         setUncertain(true);
         setError(
-          `${error.message} Chưa xác định được booking đã tạo hay chưa. Hãy mở Vé của tôi để kiểm tra trước khi đặt lại.`,
+          "Chưa xác định được đơn đã được tạo hay chưa. Vui lòng mở mục Vé của tôi để kiểm tra trước khi đặt lại.",
         );
       } else {
         setError(error.message);

@@ -70,7 +70,7 @@ export default function Auth({ auth, api, user, onUser, onDone }) {
       onUser(session.user);
       onDone();
     } catch (cause) {
-      setError(cause.message || "Không xác thực được. Thử lại sau.");
+      setError(cause.message || "Không đăng nhập được. Vui lòng thử lại.");
     } finally {
       setBusy(false);
     }
@@ -78,7 +78,7 @@ export default function Auth({ auth, api, user, onUser, onDone }) {
 
   async function handleGoogleCredential(idToken) {
     if (!idToken) {
-      setError("Không nhận được Google ID Token. Vui lòng thử lại.");
+      setError("Không nhận được phản hồi từ Google. Vui lòng thử lại.");
       return;
     }
     setError("");
@@ -89,7 +89,7 @@ export default function Auth({ auth, api, user, onUser, onDone }) {
       onDone();
     } catch (cause) {
       setError(
-        cause.message || "Không đăng nhập được bằng Google. Thử lại sau.",
+        cause.message || "Không đăng nhập được bằng Google. Vui lòng thử lại sau ít phút.",
       );
     } finally {
       setBusy(false);
@@ -231,9 +231,8 @@ export default function Auth({ auth, api, user, onUser, onDone }) {
                 </div>
                 {googleFailed && (
                   <p className="hint google-auth-hint">
-                    Không tải được nút Google. Kiểm tra mục Authorized
-                    JavaScript origins của OAuth Client ID đã có
-                    http://localhost:5173 chưa, rồi tải lại trang.
+                    Tạm thời chưa đăng nhập được bằng Google. Vui lòng dùng
+                    email và mật khẩu, hoặc tải lại trang sau ít phút.
                   </p>
                 )}
               </div>

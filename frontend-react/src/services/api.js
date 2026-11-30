@@ -1,6 +1,54 @@
 import { joinSeats } from "../lib/domain.js";
 import { readSession, refreshSession } from "./session.js";
 
+/**
+ * Thông điệp thân thiện theo mã HTTP. Chỉ dùng khi máy chủ không trả về message
+ * tiếng Việt dùng được cho người dùng cuối.
+ */
+const FRIENDLY_STATUS_MESSAGES = {
+  400: "Thông tin gửi lên chưa hợp lệ. Vui lòng kiểm tra lại.",
+  401: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+  403: "Bạn không có quyền thực hiện thao tác này.",
+  404: "Không tìm thấy nội dung bạn cần. Có thể mục này đã bị xoá.",
+  408: "Yêu cầu mất quá nhiều thời gian. Vui lòng thử lại.",
+  409: "Thao tác chưa thể thực hiện vì dữ liệu vừa thay đổi. Vui lòng thử lại.",
+  422: "Thông tin gửi lên chưa hợp lệ. Vui lòng kiểm tra lại.",
+  429: "Bạn thao tác hơi nhanh, vui lòng chờ vài giây rồi thử lại.",
+};
+const DEFAULT_SERVER_ERROR =
+  "Hệ thống đang gặp sự cố. Vui lòng thử lại sau ít phút.";
+
+// Chặn thông điệp kỹ thuật lọt ra giao diện (stack trace, tên class, tiếng Anh không dấu...).
+function isTechnicalMessage(message) {
+  return (
+    !message ||
+    /exception|springframework|java\.|sql|jdbc|stacktrace|undefined|null/i.test(
+      message,
+    ) ||
+    // Message toàn ký tự ASCII là thông điệp kỹ thuật/mặc định của framework.
+    /^[\x20-\x7E]+$/.test(message)
+  );
+}
+
+function friendlyMessage(status, serverMessage) {
+  const custom = typeof serverMessage === "string" ? serverMessage.trim() : "";
+  if (custom && !isTechnicalMessage(custom)) return custom;
+  if (status >= 500) {
+    if (status === 502 || status === 503)
+      return "Hệ thống đang khởi động hoặc bảo trì. Vui lòng thử lại sau ít phút.";
+    if (status === 504)
+      return "Máy chủ phản hồi quá lâu. Vui lòng thử lại sau ít phút.";
+    return DEFAULT_SERVER_ERROR;
+  }
+  return FRIENDLY_STATUS_MESSAGES[status] || DEFAULT_SERVER_ERROR;
+}
+
+function buildError(status, serverMessage) {
+  const error = new Error(friendlyMessage(status, serverMessage));
+  error.status = status;
+  return error;
+}
+
 export function createHttpClient(fetchImpl = globalThis.fetch) {
   async function send(path, { method = "GET", body, signal }, canRefresh) {
     const controller = new AbortController();
@@ -40,22 +88,14 @@ export function createHttpClient(fetchImpl = globalThis.fetch) {
           response.headers.get("content-type")?.includes("text/plain")
         )
           return text;
-        throw new Error(
-          "Dữ liệu máy chủ trả về không đúng định dạng. Vui lòng thử lại.",
-        );
+        // Máy chủ trả HTML/không phải JSON (ví dụ trang lỗi của proxy).
+        throw buildError(response.status, null);
       }
       if (!response.ok || data?.success === false) {
         const details = data?.fieldErrors
-          ? Object.values(data.fieldErrors).join(". ")
+          ? Object.values(data.fieldErrors).filter(Boolean).join(" ")
           : "";
-        throw Object.assign(
-          new Error(
-            details ||
-              data?.message ||
-              `Máy chủ đang gặp sự cố (${response.status}). Vui lòng thử lại sau ít phút.`,
-          ),
-          { status: response.status },
-        );
+        throw buildError(response.status, details || data?.message);
       }
       return data && typeof data.success === "boolean" && "data" in data
         ? data.data
@@ -67,11 +107,11 @@ export function createHttpClient(fetchImpl = globalThis.fetch) {
         });
       if (controller.signal.aborted)
         throw new Error(
-          "Máy chủ phản hồi quá lâu. Vui lòng kiểm tra kết nối và thử lại.",
+          "Máy chủ phản hồi quá lâu. Vui lòng kiểm tra kết nối mạng và thử lại.",
         );
       if (error instanceof TypeError)
         throw new Error(
-          "Không kết nối được máy chủ. Vui lòng thử lại sau ít phút.",
+          "Không kết nối được máy chủ. Vui lòng kiểm tra mạng và thử lại sau ít phút.",
         );
       throw error;
     } finally {
@@ -85,8 +125,13 @@ export function createHttpClient(fetchImpl = globalThis.fetch) {
 export function createLiveApi(request = createHttpClient()) {
   const list = async (path, options) => {
     const result = await request(path, options);
-    if (!Array.isArray(result))
-      throw new Error("API trả dữ liệu danh sách không đúng định dạng.");
+    if (!Array.isArray(result)) {
+      // Lỗi hợp đồng API: không hiển thị chi tiết kỹ thuật cho người dùng.
+      console.error(`API ${path} trả dữ liệu không phải danh sách`, result);
+      throw new Error(
+        "Dữ liệu tải về chưa đúng. Vui lòng thử lại hoặc tải lại trang.",
+      );
+    }
     return result;
   };
   const id = (value) => encodeURIComponent(value);

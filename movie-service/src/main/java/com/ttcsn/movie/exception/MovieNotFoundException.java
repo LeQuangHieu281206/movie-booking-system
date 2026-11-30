@@ -11,7 +11,7 @@ import com.ttcsn.common.exception.NotFoundException;
  */
 public class MovieNotFoundException extends NotFoundException {
     public MovieNotFoundException(Long movieId) {
-        super("Không tìm thấy phim với movieId = " + movieId);
+        super("Không tìm thấy phim bạn chọn. Phim có thể đã bị xoá.");
     }
     public MovieNotFoundException(String message) {
         super(message);

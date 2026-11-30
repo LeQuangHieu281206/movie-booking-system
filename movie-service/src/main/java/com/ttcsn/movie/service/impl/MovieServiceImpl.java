@@ -171,7 +171,7 @@ public class MovieServiceImpl implements MovieService {
         }
         List<Genre> found = genreRepository.findAllById(genreIds);
         if (found.size() != genreIds.size()) {
-            throw new IllegalArgumentException("Một hoặc nhiều genreId không tồn tại trong bảng genres");
+            throw new IllegalArgumentException("Một số thể loại bạn chọn không còn tồn tại. Vui lòng chọn lại.");
         }
         return new HashSet<>(found);
     }

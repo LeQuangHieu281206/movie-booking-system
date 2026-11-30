@@ -11,6 +11,6 @@ import com.ttcsn.common.exception.NotFoundException;
  */
 public class RoomNotFoundException extends NotFoundException {
     public RoomNotFoundException(Long roomId) {
-        super("Không tìm thấy phòng chiếu với roomId = " + roomId);
+        super("Không tìm thấy phòng chiếu bạn chọn. Phòng có thể đã bị xoá.");
     }
 }

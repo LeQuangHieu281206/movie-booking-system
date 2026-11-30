@@ -113,7 +113,7 @@ export function bookingPayload(
   paymentMethod = DEFAULT_PAYMENT_METHOD,
 ) {
   if (!show || !isBookable(show))
-    throw new Error("Suất chiếu đã bắt đầu hoặc không còn nhận đặt vé.");
+    throw new Error("Suất chiếu đã bắt đầu hoặc đã đóng bán vé. Vui lòng chọn suất khác.");
   if (
     !ids.length ||
     ids.length > MAX_SEATS_PER_BOOKING ||
@@ -134,11 +134,11 @@ export function bookingPayload(
         String(seat.showtimeId) !== String(show.showtimeId),
     )
   ) {
-    throw new Error("Một số ghế không còn trống. Hãy tải lại sơ đồ ghế.");
+    throw new Error("Một số ghế không còn trống. Vui lòng tải lại sơ đồ ghế.");
   }
   const price = Number(show.basePrice);
   if (!Number.isFinite(price) || price <= 0)
-    throw new Error("Suất chiếu chưa có giá vé hợp lệ.");
+    throw new Error("Suất chiếu này chưa mở bán vé. Vui lòng chọn suất khác.");
   if (!PAYMENT_METHODS.includes(paymentMethod))
     throw new Error("Phương thức thanh toán không hợp lệ.");
   return {

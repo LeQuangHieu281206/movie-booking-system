@@ -11,7 +11,7 @@ import com.ttcsn.common.exception.NotFoundException;
  */
 public class GenreNotFoundException extends NotFoundException {
     public GenreNotFoundException(Long genreId) {
-        super("Không tìm thấy thể loại với genreId = " + genreId);
+        super("Không tìm thấy thể loại phim bạn chọn. Thể loại có thể đã bị xoá.");
     }
     public GenreNotFoundException(String message) {
         super(message);
