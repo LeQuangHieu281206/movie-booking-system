@@ -23,6 +23,12 @@ x-common-env: &common-env
   SEPAY_ACCOUNT_NAME: ${SEPAY_ACCOUNT_NAME:-VI TIEN THANH}
   SEPAY_BOOKING_PREFIX: ${SEPAY_BOOKING_PREFIX:-DH}
   GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-your-google-client-id.apps.googleusercontent.com}
+  # Origin được phép gọi API. Dev: http://localhost:*. Production (domain thật qua
+  # Cloudflare Tunnel/Caddy): đặt CORS_ALLOWED_ORIGINS=https://tenmien.com
+  # Nhiều origin thì ngăn cách bằng dấu phẩy.
+  CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:*}
+  # Giới hạn heap cho JVM để 8 service nằm gọn trong RAM của máy nhỏ.
+  JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=60}
 
 x-backend: &backend
   image: movie-booking-backend:latest

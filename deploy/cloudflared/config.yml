@@ -1,0 +1,19 @@
+# Cách 2: khai báo tunnel bằng file thay vì token trong dashboard.
+# Khi dùng file này, container cloudflared phải mount file và chạy:
+#   command: tunnel --config /etc/cloudflared/config.yml run
+# (mặc định deploy/docker-compose.prod.yml dùng TUNNEL_TOKEN, đơn giản hơn)
+#
+# Các bước tương ứng:
+#   cloudflared tunnel login
+#   cloudflared tunnel create cineroom
+#   cloudflared tunnel route dns cineroom cineroom.tenmien.com
+
+tunnel: <TUNNEL_ID>
+credentials-file: /etc/cloudflared/<TUNNEL_ID>.json
+
+ingress:
+  # Toàn bộ frontend + /api/** đều đi qua nginx của container frontend,
+  # nên chỉ cần một hostname duy nhất (giữ được same-origin, không phải cấu hình CORS).
+  - hostname: cineroom.example.com
+    service: http://frontend:80
+  - service: http_status:404

@@ -1,0 +1,56 @@
+# Overlay cho môi trường chạy thật (máy cá nhân hoặc VPS) + Cloudflare Tunnel.
+#
+# Chạy:  docker compose --env-file deploy/.env -f deploy/docker-compose.prod.yml up -d --build
+# Xem log:  docker compose --env-file deploy/.env -f deploy/docker-compose.prod.yml logs -f api-gateway
+# Dừng:     docker compose --env-file deploy/.env -f deploy/docker-compose.prod.yml down
+#
+# File này KHÔNG lặp lại cấu hình của docker-compose.yml gốc: nó include file gốc
+# rồi chỉ thêm 2 thứ cần cho production:
+#   1. restart: unless-stopped  -> máy reboot hay container chết thì tự bật lại.
+#   2. cloudflared              -> mở HTTPS ra internet mà không cần IP công khai,
+#                                  không cần mở port trên router hay firewall.
+
+# Tên project phải trùng docker-compose.yml gốc để dev và production không tạo ra
+# 2 bộ container tranh nhau port 5672/8080/5173.
+name: ttcsn-movie_system
+
+include:
+  - ../docker-compose.yml
+
+x-keep-alive: &keep-alive
+  restart: unless-stopped
+
+services:
+  rabbitmq:
+    <<: *keep-alive
+  eureka-server:
+    <<: *keep-alive
+  venue-service:
+    <<: *keep-alive
+  user-service:
+    <<: *keep-alive
+  movie-service:
+    <<: *keep-alive
+  booking-service:
+    <<: *keep-alive
+  payment-service:
+    <<: *keep-alive
+  notification-service:
+    <<: *keep-alive
+  api-gateway:
+    <<: *keep-alive
+  frontend:
+    <<: *keep-alive
+
+  # Tunnel chạy cùng network với frontend nên trỏ thẳng vào http://frontend:80.
+  # TUNNEL_TOKEN: Zero Trust > Networks > Tunnels > (tunnel) > Install connector.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: cineroom-cloudflared
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Thiếu TUNNEL_TOKEN — điền token tunnel Cloudflare vào deploy/.env}
+    restart: unless-stopped
+    depends_on:
+      frontend:
+        condition: service_started
