@@ -109,4 +109,5 @@ Nếu `/api/**` trả 502: gateway chưa lên xong, xem `logs -f api-gateway`.
 - **Bảo mật**: mặc định RabbitMQ mở port `5672/15672` ra máy host với `guest/guest`.
   Nếu máy nối mạng công cộng, bỏ 2 dòng `ports` của service `rabbitmq` hoặc chặn bằng firewall.
 - **RAM**: `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=60` đã đặt trong `docker-compose.yml`;
-  nếu máy 8 GB mà thấy chậm, thêm `deployable` limit riêng cho từng service hoặc giảm xuống 40.
+  nếu máy 8 GB mà thấy chậm, đặt `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=40` trong
+  `deploy/.env` để hạ heap, hoặc thêm `mem_limit` cho từng service trong overlay.
