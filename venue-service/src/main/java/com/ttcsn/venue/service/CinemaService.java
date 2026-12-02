@@ -6,6 +6,7 @@ package com.ttcsn.venue.service;
 
 import com.ttcsn.venue.dto.request.CinemaRequest;
 import com.ttcsn.venue.dto.response.CinemaResponse;
+import com.ttcsn.common.dto.PageResponse;
 
 import java.util.List;
 /**
@@ -15,6 +16,9 @@ import java.util.List;
 public interface CinemaService {
 
     List<CinemaResponse> getAllCinemas();
+
+    /** Một đoạn danh sách rạp theo thành phố (city rỗng = tất cả) cho nút "xem thêm". */
+    PageResponse<CinemaResponse> getCinemasPage(String city, int offset, int size);
 
     CinemaResponse getCinemaById(Long cinemaId);
 

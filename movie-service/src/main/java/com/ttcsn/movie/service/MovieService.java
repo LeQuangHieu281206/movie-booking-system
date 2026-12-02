@@ -7,6 +7,7 @@ package com.ttcsn.movie.service;
 import com.ttcsn.movie.dto.request.MovieRequest;
 import com.ttcsn.movie.dto.response.MovieResponse;
 import com.ttcsn.movie.entity.enums.MovieStatus;
+import com.ttcsn.common.dto.PageResponse;
 
 import java.util.List;
 /**
@@ -26,6 +27,10 @@ public interface MovieService {
     void deleteMovie(Long movieId);
 
     List<MovieResponse> searchMovies(MovieStatus status, List<Long> genreIds, String title);
+
+    /** Cùng điều kiện lọc như searchMovies nhưng trả về một đoạn [offset, offset+size). */
+    PageResponse<MovieResponse> searchMoviesPage(
+            MovieStatus status, List<Long> genreIds, String title, int offset, int size);
 
     List<MovieResponse> searchByKeyword(String keyword, int limit);
 }

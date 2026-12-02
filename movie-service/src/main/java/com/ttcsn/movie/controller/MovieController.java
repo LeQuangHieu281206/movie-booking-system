@@ -14,6 +14,7 @@ import com.ttcsn.movie.dto.request.MovieRequest;
 import com.ttcsn.movie.dto.response.MovieResponse;
 import com.ttcsn.movie.service.MovieService;
 import com.ttcsn.movie.entity.enums.MovieStatus;
+import com.ttcsn.common.dto.PageResponse;
 
 import java.util.List;
 /**
@@ -28,12 +29,26 @@ public class MovieController {
 
     private final MovieService movieService;
 
+    /**
+     * Không có `offset` → trả mảng đầy đủ (trang quản trị).
+     * Có `offset` → trả một đoạn danh sách cho nút "xem thêm" của trang khách.
+     */
     @GetMapping("/getMovies")
-    public ResponseEntity<List<MovieResponse>> getMovies(
+    public ResponseEntity<?> getMovies(
             @RequestParam(required = false) MovieStatus status,
             @RequestParam(required = false) List<Long> genreIds,
-            @RequestParam(required = false) String title) {
-        return ResponseEntity.ok(movieService.searchMovies(status, genreIds, title));
+            @RequestParam(required = false) String title,
+            @RequestParam(required = false) Integer offset,
+            @RequestParam(defaultValue = "12") int size) {
+        if (offset == null) {
+            return ResponseEntity.ok(movieService.searchMovies(status, genreIds, title));
+        }
+        return ResponseEntity.ok(movieService.searchMoviesPage(
+                status, genreIds, title, Math.max(offset, 0), clampSize(size)));
+    }
+
+    private static int clampSize(int size) {
+        return Math.min(Math.max(size, 1), 50);
     }
 
     @GetMapping("/searchMovies")

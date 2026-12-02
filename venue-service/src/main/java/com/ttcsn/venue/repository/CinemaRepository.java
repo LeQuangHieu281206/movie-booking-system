@@ -6,6 +6,8 @@ package com.ttcsn.venue.repository;
 
 import com.ttcsn.venue.entity.Cinema;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
@@ -22,4 +24,6 @@ public interface CinemaRepository extends JpaRepository<Cinema, Long> {
     List<String> findDistinctCities();
 
     List<Cinema> findByCityIgnoreCase(String city);
+
+    Page<Cinema> findByCityIgnoreCase(String city, Pageable pageable);
 }

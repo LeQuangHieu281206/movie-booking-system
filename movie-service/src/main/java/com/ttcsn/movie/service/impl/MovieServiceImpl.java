@@ -15,10 +15,13 @@ import com.ttcsn.movie.repository.GenreRepository;
 import com.ttcsn.movie.repository.MovieRepository;
 import com.ttcsn.movie.service.MovieService;
 import com.ttcsn.movie.specifications.MovieSpecifications;
+import com.ttcsn.common.dto.PageResponse;
 
 import jakarta.persistence.criteria.Expression;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +39,8 @@ import java.util.Set;
 public class MovieServiceImpl implements MovieService {
 
     private static final int MAX_SUGGESTIONS = 20;
+    // Thứ tự cố định để offset không bị lệch giữa các lần gọi.
+    private static final Sort MOVIE_ORDER = Sort.by(Sort.Direction.ASC, "movieId");
 
     private final MovieRepository movieRepository;
     private final GenreRepository genreRepository;
@@ -103,6 +108,36 @@ public class MovieServiceImpl implements MovieService {
         return List.of();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<MovieResponse> searchMoviesPage(
+            MovieStatus status, List<Long> genreIds, String title, int offset, int size) {
+        Specification<Movie> spec = Specification.where(MovieSpecifications.hasStatus(status))
+                .and(MovieSpecifications.hasAnyGenre(genreIds))
+                .and(MovieSpecifications.titleContains(title));
+        // Đếm trên cùng điều kiện lọc để client biết còn trang sau hay không.
+        // Lấy từ đầu tới hết đoạn cần rồi bỏ phần trước offset: đoạn luôn bắt đầu
+        // đúng vị trí dù kích thước trang đổi giữa các lần gọi (4 vé rồi 3 vé).
+        Page<Movie> found = movieRepository.findAll(spec, PageRequest.of(0, offset + size, MOVIE_ORDER));
+        List<Movie> content = PageResponse.slice(found.getContent(), offset, size);
+        if (content.isEmpty()) {
+            return PageResponse.of(List.of(), offset, size, found.getTotalElements());
+        }
+        // Hydrate genres bằng 1 câu IN(...) cho đúng đoạn này.
+        Set<Long> ids = content.stream().map(Movie::getMovieId).collect(java.util.stream.Collectors.toSet());
+        Map<Long, Movie> hydrated = movieRepository.findWithGenresByIds(ids).stream()
+                .collect(java.util.stream.Collectors.toMap(Movie::getMovieId, m -> m));
+        return PageResponse.of(
+                content.stream()
+                        .map(m -> toResponse(hydrated.getOrDefault(m.getMovieId(), m)))
+                        .toList(),
+                offset, size, found.getTotalElements());
+    }
+
+    /**
+     * offset tuỳ ý (không bắt buộc chia hết cho size): lấy trang chứa offset rồi
+     * bỏ phần đầu. Nhờ vậy danh sách đổi được kích thước trang giữa các lần gọi.
+     */
     @Override
     @Transactional(readOnly = true)
     public List<MovieResponse> searchByKeyword(String keyword, int limit) {

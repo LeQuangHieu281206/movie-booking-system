@@ -70,6 +70,10 @@ public class BookingServiceImpl implements BookingService {
 
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
+    // Thứ tự cố định để offset không bị lệch giữa các lần gọi.
+    private static final Sort BOOKING_ORDER = Sort.by(
+            Sort.Order.desc("bookingTime"), Sort.Order.desc("bookingId"));
+
     /**
      * Kỳ xem doanh số: mỗi kỳ là MỘT đơn vị thời gian đang diễn ra
      * (hôm nay / tháng này / năm nay). Biểu đồ chia nhỏ đơn vị đó thành các mốc:
@@ -178,6 +182,23 @@ public class BookingServiceImpl implements BookingService {
                 ? requestedUserId
                 : currentUserId;
         return convertToResponses(bookingRepository.findByUserId(targetUserId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<BookingResponse> getBookingsByUserIdPage(
+            Long requestedUserId, Long currentUserId, String role, int offset, int size) {
+        Long targetUserId = Roles.isAdmin(role) && requestedUserId != null
+                ? requestedUserId
+                : currentUserId;
+        // Vé mới nhất trước, thêm bookingId để thứ tự không đổi giữa các lần gọi.
+        // Lấy từ đầu tới hết đoạn cần rồi bỏ phần trước offset: đoạn luôn bắt đầu
+        // đúng vị trí dù kích thước trang đổi giữa các lần gọi (4 vé rồi 3 vé).
+        Page<Booking> found = bookingRepository.findByUserId(
+                targetUserId, PageRequest.of(0, offset + size, BOOKING_ORDER));
+        List<BookingResponse> items = convertToResponses(
+                PageResponse.slice(found.getContent(), offset, size));
+        return PageResponse.of(items, offset, size, found.getTotalElements());
     }
 
     @Override
