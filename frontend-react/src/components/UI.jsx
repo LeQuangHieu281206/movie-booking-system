@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useId, useState } from "react";
+import { searchOptions } from "../lib/domain.js";
 
 export function Icon({ name, size = 20, ...props }) {
   const paths = {
@@ -13,6 +14,7 @@ export function Icon({ name, size = 20, ...props }) {
         <path d="M4 12h16m-6-6 6 6-6 6" />
       </>
     ),
+    chevron: <path d="m6 9 6 6 6-6" />,
     search: (
       <>
         <circle cx="10.5" cy="10.5" r="6.5" />
@@ -58,6 +60,62 @@ export function Icon({ name, size = 20, ...props }) {
         <path d="M6 13V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8M4 11v7h16v-7M6 21v-3m12 3v-3M4 14h16" />
       </>
     ),
+    dashboard: (
+      <>
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+      </>
+    ),
+    chart: (
+      <>
+        <path d="M4 20V4M4 20h16" />
+        <path d="m7 15 4-4 3 3 5-6" />
+      </>
+    ),
+    plus: <path d="M12 5v14M5 12h14" />,
+    edit: (
+      <>
+        <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z" />
+        <path d="m14.5 5.5 3 3" />
+      </>
+    ),
+    trash: (
+      <>
+        <path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14" />
+        <path d="M10 11v6m4-6v6" />
+      </>
+    ),
+    film: (
+      <>
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="M7 4v16M17 4v16M3 9h4m10 0h4M3 15h4m10 0h4" />
+      </>
+    ),
+    tag: (
+      <>
+        <path d="M20 13 11 4H4v7l9 9a2 2 0 0 0 3 0l4-4a2 2 0 0 0 0-3Z" />
+        <circle cx="7.5" cy="7.5" r="1" />
+      </>
+    ),
+    calendar: (
+      <>
+        <rect x="3" y="5" width="18" height="16" rx="2" />
+        <path d="M8 3v4m8-4v4M3 11h18" />
+      </>
+    ),
+    building: (
+      <>
+        <path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h3a1 1 0 0 1 1 1v11M8 7h4M8 11h4M8 15h4M2 21h20" />
+      </>
+    ),
+    room: (
+      <>
+        <rect x="3" y="4" width="18" height="13" rx="2" />
+        <path d="M7 21h10M12 17v4" />
+      </>
+    ),
   };
   return (
     <svg
@@ -91,12 +149,36 @@ export function Button({
     </button>
   );
 }
+// Nút "xem thêm" dùng chung cho danh sách phim, vé và rạp chiếu.
+export function LoadMore({
+  shown,
+  total,
+  onMore,
+  loading = false,
+  label = "Xem thêm",
+  ariaLabel,
+}) {
+  if (total <= 0 || shown >= total) return null;
+  return (
+    <div className="load-more">
+      <Button
+        onClick={onMore}
+        disabled={loading}
+        aria-label={ariaLabel || label}
+        aria-busy={loading || undefined}
+      >
+        {loading ? "Đang tải…" : label}
+        <Icon name="chevron" size={16} />
+      </Button>
+    </div>
+  );
+}
 export function Empty({ title = "Chưa có dữ liệu", children }) {
   return (
     <div className="empty">
       <Icon name="ticket" size={36} />
       <h3>{title}</h3>
-      <p>{children}</p>
+      {children && <p>{children}</p>}
     </div>
   );
 }
@@ -121,6 +203,102 @@ export function Loading({ label = "Đang tải dữ liệu…" }) {
     </div>
   );
 }
+// Ô tìm kiếm có gợi ý: gõ để lọc theo nhãn, chọn một dòng để lấy id.
+export function SearchSelect({
+  label,
+  options = [],
+  value,
+  onChange,
+  onQueryChange,
+  placeholder = "Tìm…",
+  emptyText = "Không tìm thấy kết quả phù hợp",
+}) {
+  const listId = useId();
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const selected = options.find(
+    (option) => String(option.id) === String(value ?? ""),
+  );
+  const results = searchOptions(options, query);
+  const choose = (option) => {
+    onChange(String(option.id));
+    setOpen(false);
+    setQuery("");
+  };
+  return (
+    <div className="movie-search">
+      <label className="search-field">
+        <span className="sr-only">{label}</span>
+        <Icon name="search" size={18} />
+        <input
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={
+            active >= 0 && results[active]
+              ? `${listId}-${results[active].id}`
+              : undefined
+          }
+          placeholder={placeholder}
+          value={open ? query : selected?.label || ""}
+          onFocus={() => {
+            setQuery("");
+            setActive(-1);
+            setOpen(true);
+            // Mở ô chọn mới hỏi server gợi ý, tránh tải sẵn cả danh sách.
+            onQueryChange?.("");
+          }}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActive(-1);
+            setOpen(true);
+            // Gợi ý có thể lấy từ server: báo từ khóa để nơi dùng tự tìm.
+            onQueryChange?.(event.target.value);
+          }}
+          onBlur={() => setOpen(false)}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              setActive((index) => Math.min(index + 1, results.length - 1));
+            } else if (event.key === "ArrowUp") {
+              event.preventDefault();
+              setActive((index) => Math.max(index - 1, 0));
+            } else if (event.key === "Enter" && open && results.length) {
+              event.preventDefault();
+              choose(results[active < 0 ? 0 : active]);
+            } else if (event.key === "Escape") {
+              setOpen(false);
+            }
+          }}
+        />
+      </label>
+      {open && (
+        <ul className="movie-suggestions" id={listId} role="listbox">
+          {results.length ? (
+            results.map((option, index) => (
+              <li
+                key={option.id}
+                id={`${listId}-${option.id}`}
+                role="option"
+                aria-selected={String(option.id) === String(value ?? "")}
+                className={index === active ? "active" : ""}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => choose(option)}
+              >
+                {option.label}
+              </li>
+            ))
+          ) : (
+            <li className="empty">{emptyText}</li>
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function Poster({ movie, className = "" }) {
   return (
     <div className={`poster ${className}`}>
@@ -148,6 +326,7 @@ export function Modal({
   onClose,
   wide = false,
   busy = false,
+  className = "",
 }) {
   const ref = useRef(null),
     previous = useRef(null),
@@ -200,7 +379,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      className={`modal ${wide ? "wide" : ""} ${closing ? "is-closing" : ""}`}
+      className={`modal ${wide ? "wide" : ""} ${closing ? "is-closing" : ""} ${className}`}
       aria-labelledby={titleId}
       onKeyDown={trap}
       onClick={(event) => {
@@ -220,7 +399,6 @@ export function Modal({
     >
       <div className="modal-heading">
         <div>
-          <span className="eyebrow">CINEROOM / TRẢI NGHIỆM ĐIỆN ẢNH</span>
           <h2 id={titleId}>{title}</h2>
         </div>
         <button

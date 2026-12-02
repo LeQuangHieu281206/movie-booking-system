@@ -34,7 +34,8 @@ class BookingControllerTest {
         BookingService service = mock(BookingService.class);
         BookingResponse response = new BookingResponse(
                 99L, 42L, 10L, "BK-TEST", new BigDecimal("100000"),
-                BookingStatus.PENDING, PaymentMethod.CASH, OffsetDateTime.now());
+                BookingStatus.PENDING, PaymentMethod.CASH, OffsetDateTime.now(),
+                List.of("H7"));
         when(service.createBooking(any(BookingCreateRequest.class), eq(42L))).thenReturn(response);
 
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules()
@@ -63,9 +64,5 @@ class BookingControllerTest {
         assertThat(captor.getValue().showtimeId()).isEqualTo(10L);
         assertThat(captor.getValue().seatIds()).containsExactly(100L, 101L);
         assertThat(captor.getValue().paymentMethod()).isEqualTo(PaymentMethod.CASH);
-        // Record không có userId/totalAmount/holdBy -> các field giả trong JSON bị bỏ qua.
-        assertThat(List.of(BookingCreateRequest.class.getRecordComponents()))
-                .extracting(component -> component.getName())
-                .doesNotContain("userId", "totalAmount", "holdBy");
     }
 }

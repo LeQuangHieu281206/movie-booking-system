@@ -1,6 +1,8 @@
 // Quy tắc thuần cho Rạp / Lịch chiếu (Frontend 3).
 // Tách khỏi component để kiểm thử bằng `npm test` mà không cần trình duyệt.
-import { dayKey, isBookable } from "./domain.js";
+import { dayKey, isBookable, sameId } from "./domain.js";
+
+export { sameId };
 
 const TZ = "Asia/Ho_Chi_Minh";
 const weekdayFormat = new Intl.DateTimeFormat("vi-VN", {
@@ -14,12 +16,7 @@ const longDayFormat = new Intl.DateTimeFormat("vi-VN", {
   month: "2-digit",
 });
 
-// ID từ API có thể là number hoặc string; so sánh luôn qua String để không tráo ID.
-export const sameId = (a, b) =>
-  a !== undefined && a !== null && b !== undefined && b !== null
-    ? String(a) === String(b)
-    : false;
-
+// ID từ API có thể là number hoặc string; sameId dùng chung từ domain.js.
 export const weekdayLabel = (value) => weekdayFormat.format(new Date(value));
 export const longDayLabel = (value) => longDayFormat.format(new Date(value));
 
@@ -77,6 +74,18 @@ export function groupByCinema(shows) {
     groups.get(key).shows.push(show);
   }
   return [...groups.values()];
+}
+
+// Rạp có suất chiếu trong danh sách, kèm thành phố và các suất của rạp đó.
+// Dùng cho bước "chọn rạp" trong luồng đặt vé.
+export function cinemaList(shows) {
+  return groupByCinema(shows)
+    .map((group) => ({
+      ...group,
+      city:
+        group.shows.find((show) => show.cinemaCity)?.cinemaCity || "",
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, "vi"));
 }
 
 // Tùy chọn phim cho ô chọn: phim đang chiếu + phim đang được chọn (kể cả sắp chiếu

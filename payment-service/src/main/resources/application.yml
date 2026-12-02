@@ -12,6 +12,8 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+    properties:
+      hibernate.dialect: com.ttcsn.common.config.CineRoomPostgresDialect
 
   rabbitmq:
     host: localhost
@@ -23,13 +25,22 @@ server:
   address: 127.0.0.1
   port: 8086
 
+eureka:
+  instance:
+    hostname: ${EUREKA_HOSTNAME:localhost}
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+
 app:
-  services:
-    booking-url: http://127.0.0.1:8082
+  payment:
+    # Payment PENDING cũ hơn số phút này sẽ được đối soát với booking.
+    pending-reconcile-minutes: 2
+    reconcile-delay-ms: 60000
+    reconcile-initial-delay-ms: 30000
   sepay:
     webhook-api-key: ${SEPAY_WEBHOOK_API_KEY:}
     bank-name: ${SEPAY_BANK_NAME:MBBank}
     account-number: ${SEPAY_ACCOUNT_NUMBER:1234567890}
     account-name: ${SEPAY_ACCOUNT_NAME:CINEROOM CINEMA}
     booking-prefix: ${SEPAY_BOOKING_PREFIX:DH}
-

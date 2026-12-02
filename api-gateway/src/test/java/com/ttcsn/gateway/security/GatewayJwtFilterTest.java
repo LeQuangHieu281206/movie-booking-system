@@ -106,18 +106,6 @@ class GatewayJwtFilterTest {
     }
 
     @Test
-    void rawPathVariantsArePreservedByTestRequest() {
-        assertEquals("/api/getMovies%2F..%2FcreateMovie",
-                rawRequest(HttpMethod.GET, "/api/getMovies%2F..%2FcreateMovie").build().getURI().getRawPath());
-        assertEquals("/api/getMovies/%2e%2e/createMovie",
-                rawRequest(HttpMethod.GET, "/api/getMovies/%2e%2e/createMovie").build().getURI().getRawPath());
-        assertEquals("/api/createMovie;jsessionid=abc",
-                rawRequest(HttpMethod.POST, "/api/createMovie;jsessionid=abc").build().getURI().getRawPath());
-        assertEquals("/api//createMovie",
-                rawRequest(HttpMethod.POST, "/api//createMovie").build().getURI().getRawPath());
-    }
-
-    @Test
     void customerCannotBypassAdminWithTrailingSlash() {
         Result result = run(rawRequest(HttpMethod.POST, "/api/createMovie/")
                 .header("Authorization", "Bearer " + accessToken("CUSTOMER"))
@@ -254,6 +242,28 @@ class GatewayJwtFilterTest {
                 .build());
 
         assertNotNull(result.forwarded());
+    }
+
+    @Test
+    void adminCannotCreateBooking() {
+        Result result = run(MockServerHttpRequest.post("/api/createBooking")
+                .header("Authorization", "Bearer " + accessToken("ADMIN"))
+                .build());
+
+        assertForbidden(result);
+    }
+
+    @Test
+    void bookingStatsAreAdminOnly() {
+        Result customer = run(MockServerHttpRequest.get("/api/getBookingStats")
+                .header("Authorization", "Bearer " + accessToken("CUSTOMER"))
+                .build());
+        Result admin = run(MockServerHttpRequest.get("/api/getBookingStats")
+                .header("Authorization", "Bearer " + accessToken("ADMIN"))
+                .build());
+
+        assertForbidden(customer);
+        assertNotNull(admin.forwarded());
     }
 
     @Test

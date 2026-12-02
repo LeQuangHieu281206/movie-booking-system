@@ -2,25 +2,29 @@ import React, { useEffect, useMemo, useState } from "react";
 import { createApi, createHttpClient } from "./services/api.js";
 import { createAuthService } from "./services/auth.js";
 import { useLoad } from "./lib/useLoad.js";
+import { isAdmin as hasAdminRole } from "./lib/domain.js";
 import { ErrorBox, Icon } from "./components/UI.jsx";
-import { Catalog, Home, MovieDetail } from "./pages/Catalog.jsx";
+import { Home, MovieDetail } from "./pages/Catalog.jsx";
 import { Cinemas, Showtimes } from "./pages/Venues.jsx";
 import Booking from "./pages/Booking.jsx";
 import Tickets from "./pages/Tickets.jsx";
 import Auth from "./pages/Auth.jsx";
+import Admin from "./pages/Admin.jsx";
 
 const nav = [
   ["home", "Trang chủ"],
-  ["movies", "Phim"],
   ["showtimes", "Lịch chiếu"],
   ["cinemas", "Rạp chiếu"],
   ["tickets", "Vé của tôi"],
   ["auth", "Tài khoản"],
 ];
-const readRoute = () =>
-  nav.some(([key]) => key === location.hash.slice(1))
-    ? location.hash.slice(1)
+const adminLink = ["admin", "Quản trị"];
+const readRoute = () => {
+  const route = location.hash.slice(1);
+  return nav.some(([key]) => key === route) || route === adminLink[0]
+    ? route
     : "home";
+};
 const scrollBehavior = () =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
     ? "auto"
@@ -43,17 +47,25 @@ function Workspace() {
     cinemaId: "",
     key: 0,
   });
+  // Chỉ lấy trang đầu của phim đang chiếu (đủ cho banner và ô chọn phim mặc
+  // định), không kéo toàn bộ danh sách phim về ngay khi mở trang.
   const catalog = useLoad(
     async (options) => {
-      const [movies, genres] = await Promise.all([
-        api.movies(options),
+      const [page, genres] = await Promise.all([
+        api.moviesPage({ status: "SHOWING", offset: 0, size: 8 }, options),
         api.genres(options),
       ]);
-      return { movies, genres };
+      return { movies: page.items, genres };
     },
     [api],
   );
-  const movies = catalog.data?.movies || [];
+  // Giữ nguyên tham chiếu giữa các lần render để effect của trang con không chạy lại.
+  const movies = useMemo(() => catalog.data?.movies || [], [catalog.data]);
+  const isAdmin = hasAdminRole(user?.role);
+  // Quản trị viên không đặt vé nên không có "Vé của tôi".
+  const links = isAdmin
+    ? [...nav.filter(([key]) => key !== "tickets"), adminLink]
+    : nav;
   useEffect(() => {
     const change = () => {
       setRoute(readRoute());
@@ -62,6 +74,9 @@ function Workspace() {
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
+  useEffect(() => {
+    if (isAdmin && route === "tickets") navigate("home");
+  }, [isAdmin, route]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try {
@@ -87,7 +102,7 @@ function Workspace() {
           auth.logout();
           setUser(null);
           setUserError("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
-        } else setUserError(`Chưa tải lại được hồ sơ: ${error.message}`);
+        } else setUserError("Chưa tải lại được hồ sơ của bạn. Vui lòng thử lại sau ít phút.");
       });
     return () => {
       active = false;
@@ -144,7 +159,7 @@ function Workspace() {
             <Icon name="ticket" size={23} />
           </a>
           <nav aria-label="Điều hướng chính">
-            {nav.map(([key, label]) => (
+            {links.map(([key, label]) => (
               <a
                 key={key}
                 href={`#${key}`}
@@ -219,16 +234,12 @@ function Workspace() {
       <main id="main-content" key={route} className="page-enter" tabIndex={-1}>
         {route === "home" && (
           <Home
+            api={api}
             catalog={catalog}
             onMovie={setMovie}
             onNavigate={navigate}
             onSchedule={openSchedule}
           />
-        )}
-        {route === "movies" && (
-          <div className="container">
-            <Catalog {...catalog} onMovie={setMovie} />
-          </div>
         )}
         {route === "showtimes" && (
           <Showtimes
@@ -259,6 +270,14 @@ function Workspace() {
             revision={revision}
           />
         )}
+        {route === "admin" && (
+          <Admin
+            api={api}
+            user={user}
+            onLogin={() => navigate("auth")}
+            onHome={() => navigate("home")}
+          />
+        )}
       </main>
       <footer>
         <div className="container footer-inner">
@@ -267,12 +286,11 @@ function Workspace() {
               CINE<span>ROOM</span>
               <Icon name="ticket" size={22} />
             </a>
-            <p>Hẹn bạn ở rạp.</p>
           </div>
           <div className="footer-links">
-            <a href="#movies">Khám phá phim</a>
+            <a href="#home">Khám phá phim</a>
             <a href="#cinemas">Hệ thống rạp</a>
-            <a href="#tickets">Vé của tôi</a>
+            {!isAdmin && <a href="#tickets">Vé của tôi</a>}
           </div>
         </div>
         <div className="container footer-bottom">

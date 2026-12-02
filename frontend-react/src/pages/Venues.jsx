@@ -1,93 +1,115 @@
 import React, { useState } from "react";
 import { useLoad } from "../lib/useLoad.js";
-import { cityList, movieOptions, sameId, telHref } from "../lib/venues.js";
-import { Button, Empty, ErrorBox, Icon, Loading } from "../components/UI.jsx";
+import { cityList, sameId, telHref } from "../lib/venues.js";
+import { Button, Empty, ErrorBox, Icon, LoadMore } from "../components/UI.jsx";
+import { usePagedList } from "../lib/usePagedList.js";
+import {
+  CINEMA_FIRST_PAGE,
+  CINEMA_PAGE_SIZE,
+} from "../lib/pagination.js";
+import {
+  CinemaGridSkeleton,
+  ScheduleSkeleton,
+} from "../components/Skeleton.jsx";
 import ScheduleBoard from "../components/ScheduleBoard.jsx";
+import Select from "../components/Select.jsx";
 
 export function Cinemas({ api, onSchedule }) {
-  const result = useLoad((options) => api.cinemas(options), [api]);
+  // Danh sách thành phố là dữ liệu nhỏ; danh sách rạp thì tải từng đoạn.
+  const cityResult = useLoad((options) => api.cities(options), [api]);
   const [chosenCity, setCity] = useState("");
-  const all = result.data || [];
-  const cities = cityList(all);
+  const cities = cityList((cityResult.data || []).map((city) => ({ city })));
   // Nếu thành phố đã chọn không còn trong dữ liệu mới tải thì quay về "Tất cả".
   const city = cities.includes(chosenCity) ? chosenCity : "";
-  const cinemas = all.filter((cinema) => !city || cinema.city === city);
+  // Lọc thành phố và cắt trang ở server: mỗi lần chỉ tải 6 rạp đầu rồi +3.
+  const list = usePagedList(
+    ({ offset, size, signal }) =>
+      api.cinemasPage({ city, offset, size }, { signal }),
+    [api, city],
+    { firstSize: CINEMA_FIRST_PAGE, nextSize: CINEMA_PAGE_SIZE },
+  );
+  const cinemas = list.items;
   return (
     <section className="container page-section">
-      <span className="eyebrow">MỘT ĐIỂM HẸN. NHIỀU TRẢI NGHIỆM.</span>
       <div className="section-heading">
         <div>
           <h1>Hệ thống rạp</h1>
-          <p>Tìm nơi bắt đầu cuộc hẹn điện ảnh của bạn.</p>
         </div>
-        <label>
-          <span className="sr-only">Lọc thành phố</span>
-          <select
-            value={city}
-            onChange={(event) => setCity(event.target.value)}
-          >
-            <option value="">Tất cả thành phố</option>
-            {cities.map((value) => (
-              <option key={value}>{value}</option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label="Lọc thành phố"
+          value={city}
+          onChange={setCity}
+          options={[
+            { value: "", label: "Tất cả thành phố" },
+            ...cities.map((value) => ({ value, label: value })),
+          ]}
+        />
       </div>
-      {result.loading ? (
-        <Loading />
-      ) : result.error ? (
-        <ErrorBox message={result.error} onRetry={result.reload} />
+      {list.loading ? (
+        <CinemaGridSkeleton />
+      ) : list.error ? (
+        <ErrorBox message={list.error} onRetry={list.reload} />
       ) : !cinemas.length ? (
         <Empty title="Chưa có rạp phù hợp">
-          {all.length
+          {city
             ? "Hãy chọn thành phố khác."
-            : "Backend chưa trả về rạp nào. Hãy kiểm tra dữ liệu rạp trong venue-service."}
+            : "Danh sách rạp đang được cập nhật. Vui lòng quay lại sau."}
         </Empty>
       ) : (
-        <div className="cinema-grid">
-          {cinemas.map((cinema) => {
-            const phone = telHref(cinema.phoneNumber);
-            return (
-              <article className="cinema-card" key={cinema.cinemaId}>
-                {/* Màu thẻ theo vị trí trong danh sách gốc, không đổi khi lọc thành phố. */}
-                <div className={`cinema-art tone-${all.indexOf(cinema) % 3}`}>
-                  <span>
-                    CINE<span>ROOM</span>
-                  </span>
-                  <Icon name="seat" size={64} />
-                  <b>{cinema.city || "Việt Nam"}</b>
-                </div>
-                <div className="cinema-info">
-                  <h2>{cinema.name}</h2>
-                  <p>
-                    <Icon name="pin" size={17} />
-                    {cinema.address || "Địa chỉ đang được cập nhật"}
-                  </p>
-                  <p>
-                    {cinema.phoneNumber ? (
-                      phone ? (
-                        <>
-                          Liên hệ: <a href={phone}>{cinema.phoneNumber}</a>
-                        </>
+        <>
+          <div className="cinema-grid">
+            {cinemas.map((cinema, index) => {
+              const phone = telHref(cinema.phoneNumber);
+              return (
+                <article className="cinema-card" key={cinema.cinemaId}>
+                  {/* Màu thẻ theo vị trí trong danh sách gốc, không đổi khi lọc thành phố. */}
+                  <div className={`cinema-art tone-${index % 3}`}>
+                    <span>
+                      CINE<span>ROOM</span>
+                    </span>
+                    <Icon name="seat" size={64} />
+                    <b>{cinema.city || "Việt Nam"}</b>
+                  </div>
+                  <div className="cinema-info">
+                    <h2>{cinema.name}</h2>
+                    <p>
+                      <Icon name="pin" size={17} />
+                      {cinema.address || "Địa chỉ đang được cập nhật"}
+                    </p>
+                    <p>
+                      {cinema.phoneNumber ? (
+                        phone ? (
+                          <>
+                            Liên hệ: <a href={phone}>{cinema.phoneNumber}</a>
+                          </>
+                        ) : (
+                          `Liên hệ: ${cinema.phoneNumber}`
+                        )
                       ) : (
-                        `Liên hệ: ${cinema.phoneNumber}`
-                      )
-                    ) : (
-                      "Lịch chiếu được cập nhật theo rạp"
-                    )}
-                  </p>
-                  <Button
-                    onClick={() => onSchedule("", cinema.cinemaId)}
-                    className="full"
-                  >
-                    Xem lịch chiếu
-                    <Icon name="arrow" size={16} />
-                  </Button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+                        "Lịch chiếu được cập nhật theo rạp"
+                      )}
+                    </p>
+                    <Button
+                      onClick={() => onSchedule("", cinema.cinemaId)}
+                      className="full"
+                    >
+                      Xem lịch chiếu
+                      <Icon name="arrow" size={16} />
+                    </Button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+          {list.moreError && <p className="hint">{list.moreError}</p>}
+          <LoadMore
+            shown={cinemas.length}
+            total={list.total}
+            onMore={list.loadMore}
+            loading={list.loadingMore}
+            ariaLabel="Xem thêm rạp"
+          />
+        </>
       )}
     </section>
   );
@@ -118,27 +140,10 @@ export function Showtimes({
   )?.name;
   return (
     <section className="container page-section">
-      <span className="eyebrow">CHỌN MỘT THỜI ĐIỂM DÀNH CHO BẠN</span>
       <div className="section-heading">
         <div>
           <h1>Lịch chiếu</h1>
-          <p>
-            Chọn giờ chiếu để tiếp tục chọn ghế. Giờ hiển thị theo Việt Nam.
-          </p>
         </div>
-        <label>
-          <span className="sr-only">Chọn phim</span>
-          <select
-            value={movieId}
-            onChange={(event) => setMovieId(event.target.value)}
-          >
-            {movieOptions(movies, movieId).map((movie) => (
-              <option key={movie.id} value={movie.id}>
-                {movie.title}
-              </option>
-            ))}
-          </select>
-        </label>
       </div>
       {cinemaId && (
         <p className="hint cinema-filter">
@@ -160,11 +165,13 @@ export function Showtimes({
           cinemaId={cinemaId}
           cinemaName={cinemaName}
           movies={movies}
+          moviePicker
+          onMovieChange={setMovieId}
           onSelect={onSelect}
           onClearCinema={() => setCinemaId("")}
         />
       ) : (
-        <Loading label="Đang tải danh sách phim…" />
+        <ScheduleSkeleton />
       )}
     </section>
   );

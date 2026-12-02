@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import com.ttcsn.venue.dto.request.CinemaRequest;
 import com.ttcsn.venue.dto.response.CinemaResponse;
 import com.ttcsn.venue.service.CinemaService;
+import com.ttcsn.common.dto.PageResponse;
 
 import java.util.List;
 /**
@@ -27,9 +28,20 @@ public class CinemaController {
 
     private final CinemaService cinemaService;
 
+    /**
+     * Không có `offset` → trả mảng đầy đủ (trang quản trị).
+     * Có `offset` → trả một đoạn danh sách cho nút "xem thêm" của trang khách.
+     */
     @GetMapping("/getCinemas")
-    public ResponseEntity<List<CinemaResponse>> getAllCinemas() {
-        return ResponseEntity.ok(cinemaService.getAllCinemas());
+    public ResponseEntity<?> getAllCinemas(
+            @RequestParam(required = false) String city,
+            @RequestParam(required = false) Integer offset,
+            @RequestParam(defaultValue = "12") int size) {
+        if (offset == null) {
+            return ResponseEntity.ok(cinemaService.getAllCinemas());
+        }
+        return ResponseEntity.ok(cinemaService.getCinemasPage(
+                city, Math.max(offset, 0), Math.min(Math.max(size, 1), 50)));
     }
 
     @GetMapping("/getCinemaById")

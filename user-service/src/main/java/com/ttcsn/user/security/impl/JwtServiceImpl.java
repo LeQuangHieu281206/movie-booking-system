@@ -32,7 +32,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class JwtServiceImpl implements JwtService {
 
-    private static final String GENERIC_TOKEN_ERROR = "Token khong hop le hoac da het han";
+    private static final String GENERIC_TOKEN_ERROR = "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
 
     private final JwtProperties jwtProperties;
 
@@ -102,8 +102,6 @@ public class JwtServiceImpl implements JwtService {
     public String extractRole(Claims claims) {
         return claims.get(CLAIM_ROLE, String.class);
     }
-
-    // ---- helpers ----
 
     private SecretKey signingKey() {
         return Keys.hmacShaKeyFor(jwtProperties.secret().getBytes(StandardCharsets.UTF_8));

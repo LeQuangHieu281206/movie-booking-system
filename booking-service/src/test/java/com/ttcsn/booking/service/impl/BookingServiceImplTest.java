@@ -14,14 +14,19 @@ import com.ttcsn.booking.entity.enums.PaymentMethod;
 import com.ttcsn.booking.exception.BookingNotFoundException;
 import com.ttcsn.booking.repository.BookingDetailRepository;
 import com.ttcsn.booking.repository.BookingRepository;
+import com.ttcsn.booking.service.BookingSeatReleaser;
 import com.ttcsn.common.dto.BookingPaymentView;
+import com.ttcsn.common.event.PaymentCompletedEvent;
 import com.ttcsn.common.dto.RoomDto;
 import com.ttcsn.common.dto.SeatHoldResult;
+import com.ttcsn.common.dto.SeatDto;
 import com.ttcsn.common.dto.SeatIdsRequest;
 import com.ttcsn.common.dto.ShowtimeView;
+import com.ttcsn.common.exception.ConflictException;
 import com.ttcsn.common.exception.ForbiddenException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -35,8 +40,11 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -57,6 +65,10 @@ class BookingServiceImplTest {
     private VenueClient venueClient;
     @Mock
     private ShowtimeClient showtimeClient;
+    @Mock
+    private BookingSeatReleaser seatReleaser;
+    @Mock
+    private RabbitTemplate rabbitTemplate;
 
     @InjectMocks
     private BookingServiceImpl service;
@@ -116,6 +128,22 @@ class BookingServiceImplTest {
     }
 
     @Test
+    void bookingResponseCarriesSeatLabelsFromVenue() {
+        Booking booking = booking(1L, 2L, BookingStatus.PAID);
+        when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
+        when(bookingDetailRepository.findByBooking_BookingIdIn(List.of(1L))).thenReturn(List.of(
+                BookingDetail.builder().booking(booking).seatId(100L).showtimeSeatId(1000L).build(),
+                BookingDetail.builder().booking(booking).seatId(101L).showtimeSeatId(1001L).build()));
+        when(venueClient.getSeatsByIds(List.of(100L, 101L))).thenReturn(List.of(
+                new SeatDto(100L, 2L, "H", (short) 7, "NORMAL"),
+                new SeatDto(101L, 2L, "H", (short) 8, "NORMAL")));
+
+        BookingResponse response = service.getBookingById(1L, 1L, "ADMIN");
+
+        assertThat(response.seatLabels()).containsExactly("H7", "H8");
+    }
+
+    @Test
     void customerBookingListIgnoresClientUserIdParameter() {
         when(bookingRepository.findByUserId(1L))
                 .thenReturn(List.of(booking(1L, 1L, BookingStatus.PENDING)));
@@ -150,17 +178,13 @@ class BookingServiceImplTest {
     void customerCanCancelOwnPendingBookingAndSeatsAreReleased() {
         Booking booking = booking(1L, 1L, BookingStatus.PENDING);
         when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
-        when(bookingDetailRepository.findByBooking_BookingId(1L))
-                .thenReturn(List.of(BookingDetail.builder().booking(Booking.builder().bookingId(1L).build()).seatId(100L).build()));
         when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
 
         BookingResponse response = service.updateBooking(
                 1L, new BookingUpdateRequest(BookingStatus.CANCELLED), 1L, "CUSTOMER");
 
         assertEquals(BookingStatus.CANCELLED, response.status());
-        ArgumentCaptor<SeatIdsRequest> captor = ArgumentCaptor.forClass(SeatIdsRequest.class);
-        verify(showtimeClient).releaseSeats(captor.capture());
-        assertThat(captor.getValue().seatIds()).containsExactly(100L);
+        verify(seatReleaser).release(booking);
     }
 
     @Test
@@ -168,11 +192,81 @@ class BookingServiceImplTest {
         Booking booking = booking(1L, 1L, BookingStatus.PENDING);
         when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
 
-        assertThrows(IllegalStateException.class, () -> service.updateBooking(
+        assertThrows(ConflictException.class, () -> service.updateBooking(
                 1L, new BookingUpdateRequest(BookingStatus.PAID), 1L, "CUSTOMER"));
 
         assertEquals(BookingStatus.PENDING, booking.getStatus());
         verify(bookingRepository, never()).save(any(Booking.class));
+    }
+
+    @Test
+    void adminConfirmsCashPaymentWithoutReleasingSeats() {
+        Booking booking = booking(1L, 1L, BookingStatus.PENDING);
+        when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        BookingResponse response = service.confirmCashPayment(1L, "ADMIN");
+
+        assertEquals(BookingStatus.PAID, response.status());
+        assertEquals(BookingStatus.PAID, booking.getStatus());
+        verify(seatReleaser, never()).release(any(Booking.class));
+    }
+
+    @Test
+    void confirmingCashPublishesSuccessEventWithCashMethod() {
+        when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking(1L, 2L, BookingStatus.PENDING)));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(bookingDetailRepository.findByBooking_BookingIdIn(any())).thenReturn(List.of());
+
+        service.confirmCashPayment(1L, "ADMIN");
+
+        ArgumentCaptor<PaymentCompletedEvent> captor = ArgumentCaptor.forClass(PaymentCompletedEvent.class);
+        verify(rabbitTemplate).convertAndSend(eq("mb.topic.exchange"), eq("payment.completed"), captor.capture());
+        PaymentCompletedEvent event = captor.getValue();
+        assertEquals(1L, event.bookingId());
+        assertEquals(2L, event.userId());
+        assertEquals("BK-1", event.bookingCode());
+        assertEquals(PaymentCompletedEvent.STATUS_SUCCESS, event.status());
+        assertEquals(PaymentCompletedEvent.METHOD_CASH, event.paymentMethod());
+        assertNotNull(event.paymentTime());
+    }
+
+    @Test
+    void confirmingCashTwiceDoesNotPublishTwice() {
+        Booking paid = booking(1L, 2L, BookingStatus.PAID);
+        when(bookingRepository.findById(1L)).thenReturn(Optional.of(paid));
+        when(bookingDetailRepository.findByBooking_BookingIdIn(any())).thenReturn(List.of());
+
+        service.confirmCashPayment(1L, "ADMIN");
+
+        verify(rabbitTemplate, never()).convertAndSend(anyString(), anyString(), any(PaymentCompletedEvent.class));
+        verify(bookingRepository, never()).save(any(Booking.class));
+    }
+
+    @Test
+    void cannotConfirmCashPaymentForBankTransferBooking() {
+        Booking booking = Booking.builder()
+                .bookingId(1L)
+                .userId(1L)
+                .showtimeId(10L)
+                .bookingCode("BK-1")
+                .totalAmount(new BigDecimal("100000"))
+                .status(BookingStatus.PENDING)
+                .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                .bookingTime(OffsetDateTime.now())
+                .build();
+        when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
+
+        assertThrows(ConflictException.class, () -> service.confirmCashPayment(1L, "ADMIN"));
+
+        assertEquals(BookingStatus.PENDING, booking.getStatus());
+        verify(bookingRepository, never()).save(any(Booking.class));
+    }
+
+    @Test
+    void customerCannotConfirmCashPayment() {
+        assertThrows(ForbiddenException.class, () -> service.confirmCashPayment(1L, "CUSTOMER"));
+        verifyNoInteractions(bookingRepository);
     }
 
     @Test
@@ -204,12 +298,10 @@ class BookingServiceImplTest {
     void customerCanDeleteOwnPendingBookingAndSeatsAreReleased() {
         Booking booking = booking(1L, 1L, BookingStatus.PENDING);
         when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
-        when(bookingDetailRepository.findByBooking_BookingId(1L))
-                .thenReturn(List.of(BookingDetail.builder().booking(Booking.builder().bookingId(1L).build()).seatId(100L).build()));
 
         service.deleteBooking(1L, 1L, "CUSTOMER");
 
-        verify(showtimeClient).releaseSeats(any(SeatIdsRequest.class));
+        verify(seatReleaser).release(booking);
         verify(bookingRepository).delete(booking);
     }
 
@@ -220,13 +312,14 @@ class BookingServiceImplTest {
 
         service.deleteBooking(1L, 1L, "ADMIN");
 
-        verify(showtimeClient, never()).releaseSeats(any(SeatIdsRequest.class));
+        verifyNoInteractions(seatReleaser);
         verify(bookingRepository).delete(booking);
     }
 
     @Test
     void paymentViewReturnsServerStoredAmountAndStatus() {
         when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking(1L, 2L, BookingStatus.PENDING)));
+        when(bookingDetailRepository.findByBooking_BookingIdIn(any())).thenReturn(List.of());
 
         BookingPaymentView view = service.getPaymentView(1L);
 
@@ -237,6 +330,11 @@ class BookingServiceImplTest {
     }
 
     private static Booking booking(Long bookingId, Long userId, BookingStatus status) {
+        return booking(bookingId, userId, status, PaymentMethod.CASH);
+    }
+
+    private static Booking booking(Long bookingId, Long userId, BookingStatus status,
+            PaymentMethod paymentMethod) {
         return Booking.builder()
                 .bookingId(bookingId)
                 .userId(userId)
@@ -244,7 +342,7 @@ class BookingServiceImplTest {
                 .bookingCode("BK-" + bookingId)
                 .totalAmount(new BigDecimal("100000"))
                 .status(status)
-                .paymentMethod(PaymentMethod.CASH)
+                .paymentMethod(paymentMethod)
                 .bookingTime(OffsetDateTime.now())
                 .build();
     }
@@ -259,28 +357,37 @@ class BookingServiceImplTest {
     @Test
     void expiresStalePendingBookingAndReleasesSeats() {
         expireTestSetup();
-        Booking stale = booking(1L, 2L, BookingStatus.PENDING);
+        Booking stale = booking(1L, 2L, BookingStatus.PENDING, PaymentMethod.BANK_TRANSFER);
         when(bookingRepository.findByStatusAndBookingTimeBefore(
                 org.mockito.ArgumentMatchers.eq(BookingStatus.PENDING), any(OffsetDateTime.class)))
                 .thenReturn(List.of(stale));
         when(bookingRepository.expireIfPending(1L)).thenReturn(1);
-        BookingDetail detail = BookingDetail.builder()
-                .booking(stale)
-                .seatId(77L)
-                .price(new BigDecimal("50000"))
-                .build();
-        when(bookingDetailRepository.findByBooking_BookingId(1L)).thenReturn(List.of(detail));
 
         int expired = service.expireStalePendingBookings();
 
         assertEquals(1, expired);
-        verify(showtimeClient).releaseSeats(new SeatIdsRequest(10L, List.of(77L), null));
+        verify(seatReleaser).release(stale);
+    }
+
+    @Test
+    void cashPendingBookingIsNotAutoExpired() {
+        expireTestSetup();
+        Booking cash = booking(1L, 2L, BookingStatus.PENDING, PaymentMethod.CASH);
+        when(bookingRepository.findByStatusAndBookingTimeBefore(
+                org.mockito.ArgumentMatchers.eq(BookingStatus.PENDING), any(OffsetDateTime.class)))
+                .thenReturn(List.of(cash));
+
+        int expired = service.expireStalePendingBookings();
+
+        assertEquals(0, expired);
+        verify(bookingRepository, never()).expireIfPending(1L);
+        verifyNoInteractions(seatReleaser);
     }
 
     @Test
     void skipsBookingWhoseStatusChangedConcurrently() {
         expireTestSetup();
-        Booking stale = booking(1L, 2L, BookingStatus.PENDING);
+        Booking stale = booking(1L, 2L, BookingStatus.PENDING, PaymentMethod.BANK_TRANSFER);
         when(bookingRepository.findByStatusAndBookingTimeBefore(
                 org.mockito.ArgumentMatchers.eq(BookingStatus.PENDING), any(OffsetDateTime.class)))
                 .thenReturn(List.of(stale));
@@ -290,8 +397,7 @@ class BookingServiceImplTest {
         int expired = service.expireStalePendingBookings();
 
         assertEquals(0, expired);
-        verify(bookingDetailRepository, never()).findByBooking_BookingId(1L);
-        verifyNoInteractions(showtimeClient);
+        verifyNoInteractions(seatReleaser);
     }
 
     @Test
@@ -303,6 +409,78 @@ class BookingServiceImplTest {
 
         assertEquals(0, service.expireStalePendingBookings());
         verifyNoInteractions(showtimeClient);
+    }
+
+    @Test
+    void statsCoverEveryHourOfToday() {
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        String at9 = today + " 09";
+        when(bookingRepository.sumPaidRevenueByHour(any()))
+                .thenReturn(List.<Object[]>of(new Object[]{at9, new BigDecimal("250000"), 2L}));
+        when(bookingDetailRepository.countPaidSeatsSince(any())).thenReturn(3L);
+
+        var stats = service.getBookingStats("ADMIN", "day");
+
+        assertThat(stats.period()).isEqualTo("day");
+        assertThat(stats.revenueSeries()).hasSize(24);
+        assertThat(stats.revenueSeries().get(0).key()).isEqualTo(today + " 00");
+        assertThat(stats.revenueSeries().get(9).key()).isEqualTo(at9);
+        assertThat(stats.revenueSeries().get(9).revenue()).isEqualByComparingTo("250000");
+        assertThat(stats.revenueSeries().get(10).revenue()).isEqualByComparingTo("0");
+        // Tổng hợp tính trên đúng kỳ đang xem, khớp với chuỗi mốc.
+        assertThat(stats.revenue()).isEqualByComparingTo("250000");
+        assertThat(stats.paidBookings()).isEqualTo(2);
+        assertThat(stats.ticketsSold()).isEqualTo(3);
+    }
+
+    @Test
+    void statsCoverEveryDayOfThisMonth() {
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        java.time.LocalDate firstDay = today.withDayOfMonth(1);
+        when(bookingRepository.sumPaidRevenueByDay(any()))
+                .thenReturn(List.<Object[]>of(new Object[]{
+                        firstDay.toString(), new BigDecimal("1200000"), 4L}));
+        when(bookingDetailRepository.countPaidSeatsSince(any())).thenReturn(9L);
+
+        var stats = service.getBookingStats("ADMIN", "month");
+
+        assertThat(stats.period()).isEqualTo("month");
+        assertThat(stats.revenueSeries()).hasSize(today.lengthOfMonth());
+        assertThat(stats.revenueSeries().get(0).key()).isEqualTo(firstDay.toString());
+        assertThat(stats.revenueSeries().get(0).paidBookings()).isEqualTo(4);
+        assertThat(stats.revenueSeries().get(1).revenue()).isEqualByComparingTo("0");
+        assertThat(stats.revenue()).isEqualByComparingTo("1200000");
+        assertThat(stats.paidBookings()).isEqualTo(4);
+    }
+
+    @Test
+    void statsCoverEveryMonthOfThisYear() {
+        int thisYear = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).getYear();
+        when(bookingRepository.sumPaidRevenueByMonth(any()))
+                .thenReturn(List.<Object[]>of(new Object[]{
+                        thisYear + "-03", new BigDecimal("5000000"), 7L}));
+        when(bookingDetailRepository.countPaidSeatsSince(any())).thenReturn(12L);
+
+        var stats = service.getBookingStats("ADMIN", "year");
+
+        assertThat(stats.revenueSeries()).hasSize(12);
+        assertThat(stats.revenueSeries().get(0).key()).isEqualTo(thisYear + "-01");
+        assertThat(stats.revenueSeries().get(2).revenue()).isEqualByComparingTo("5000000");
+        assertThat(stats.revenueSeries().get(11).key()).isEqualTo(thisYear + "-12");
+        assertThat(stats.revenue()).isEqualByComparingTo("5000000");
+        assertThat(stats.paidBookings()).isEqualTo(7);
+    }
+
+    @Test
+    void statsRejectUnknownPeriod() {
+        assertThrows(IllegalArgumentException.class, () -> service.getBookingStats("ADMIN", "week"));
+        verifyNoInteractions(bookingRepository);
+    }
+
+    @Test
+    void statsAreAdminOnly() {
+        assertThrows(ForbiddenException.class, () -> service.getBookingStats("CUSTOMER", "day"));
+        verifyNoInteractions(bookingRepository);
     }
 
     private static ShowtimeView showtime() {

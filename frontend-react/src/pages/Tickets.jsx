@@ -1,55 +1,99 @@
-import React, { useEffect, useState } from "react";
-import { useLoad } from "../lib/useLoad.js";
-import { date, money, statusText, time } from "../lib/domain.js";
-import { Button, Empty, ErrorBox, Icon, Loading } from "../components/UI.jsx";
+import React, { useEffect, useRef, useState } from "react";
+import { date, labelOf, money, statusText, time } from "../lib/domain.js";
+import { Button, Empty, ErrorBox, Icon, LoadMore } from "../components/UI.jsx";
+import { usePagedList } from "../lib/usePagedList.js";
+import {
+  TICKET_FIRST_PAGE,
+  TICKET_PAGE_SIZE,
+} from "../lib/pagination.js";
+import { TicketListSkeleton } from "../components/Skeleton.jsx";
 import PaymentPanel from "../components/PaymentPanel.jsx";
 
 function TicketList({ api, user, movies, revision }) {
-  const result = useLoad(
-    (options) => api.bookings(user.userId, options),
+  // Server trả từng đoạn vé: lần đầu 4 vé, mỗi lần "Xem thêm" thêm 3 vé.
+  const list = usePagedList(
+    ({ offset, size, signal }) =>
+      api.bookingsPage(user.userId, { offset, size }, { signal }),
     [api, user.userId, revision],
+    { firstSize: TICKET_FIRST_PAGE, nextSize: TICKET_PAGE_SIZE },
   );
-  // Chỉ tải suất chiếu của chính các vé này: /getShowtimes không lọc trả về
-  // toàn bộ lịch của rạp (dữ liệu thật rất lớn).
+  const tickets = list.items;
+  // Chỉ tải suất chiếu và tên phim của chính các vé đang hiện: /getShowtimes
+  // không lọc trả về toàn bộ lịch của rạp (dữ liệu thật rất lớn).
   const [shows, setShows] = useState({});
+  const [titles, setTitles] = useState({});
+  const showsRef = useRef({});
+  const titlesRef = useRef({});
   const [showsError, setShowsError] = useState("");
   useEffect(() => {
-    const ids = [
-      ...new Set((result.data || []).map((booking) => booking.showtimeId)),
-    ].filter((id) => id !== null && id !== undefined);
-    if (!ids.length) return;
+    const ids = [...new Set(tickets.map((booking) => booking.showtimeId))].filter(
+      (id) => id !== null && id !== undefined && !(id in showsRef.current),
+    );
+    if (!ids.length) return undefined;
     let active = true;
     const controller = new AbortController();
     Promise.allSettled(
       ids.map((id) =>
-        api
-          .showtime(id, { signal: controller.signal })
-          .then((show) => [id, show]),
+        api.showtime(id, { signal: controller.signal }).then((show) => [id, show]),
       ),
-    ).then((results) => {
-      if (!active) return;
-      const map = {};
-      let failed = false;
-      for (const item of results) {
-        if (item.status === "fulfilled") map[item.value[0]] = item.value[1];
-        else if (item.reason?.name !== "AbortError") failed = true;
-      }
-      setShows(map);
-      setShowsError(
-        failed ? "Một số suất chiếu của vé không tải được." : "",
-      );
-    });
+    )
+      .then((results) => {
+        if (!active) return null;
+        const map = { ...showsRef.current };
+        let failed = false;
+        for (const item of results) {
+          if (item.status === "fulfilled") map[item.value[0]] = item.value[1];
+          else if (item.reason?.name !== "AbortError") failed = true;
+        }
+        showsRef.current = map;
+        setShows(map);
+        setShowsError(failed ? "Một số suất chiếu của vé không tải được." : "");
+        // Tên phim của vé có thể nằm ngoài trang phim đã tải: hỏi theo id.
+        const known = new Set(movies.map((movie) => String(movie.movieId)));
+        const missing = [
+          ...new Set(
+            Object.values(map)
+              .map((show) => show.movieId)
+              .filter((id) => id !== null && id !== undefined)
+              .filter((id) => !known.has(String(id)) && !(String(id) in titlesRef.current)),
+          ),
+        ];
+        if (!missing.length) return null;
+        return Promise.allSettled(
+          missing.map((id) =>
+            api.movie(id, { signal: controller.signal }).then((movie) => [id, movie.title]),
+          ),
+        );
+      })
+      .then((results) => {
+        if (!active || !results) return;
+        const map = { ...titlesRef.current };
+        for (const item of results) {
+          if (item.status === "fulfilled") map[item.value[0]] = item.value[1];
+        }
+        titlesRef.current = map;
+        setTitles(map);
+      })
+      .catch(() => {});
     return () => {
       active = false;
       controller.abort();
     };
-  }, [api, result.data]);
+  }, [api, tickets, movies]);
   const [updates, setUpdates] = useState({}),
     [expanded, setExpanded] = useState(null);
-  if (result.loading) return <Loading label="Đang tải vé của bạn…" />;
-  if (result.error)
-    return <ErrorBox message={result.error} onRetry={result.reload} />;
-  if (!result.data.length)
+  const titleOf = (booking) => {
+    const show = shows[booking.showtimeId];
+    const movie = movies.find((item) => item.movieId === show?.movieId);
+    return (
+      movie?.title ||
+      titles[show?.movieId] ||
+      `Suất chiếu #${booking.showtimeId}`
+    );
+  };
+  if (list.loading) return <TicketListSkeleton />;
+  if (list.error) return <ErrorBox message={list.error} onRetry={list.reload} />;
+  if (!tickets.length)
     return (
       <Empty title="Bạn chưa có vé nào">
         Chọn một bộ phim và đặt chỗ cho cuộc hẹn tiếp theo.
@@ -58,12 +102,12 @@ function TicketList({ api, user, movies, revision }) {
   return (
     <>
       <div className="subheading">
-        <h3>{result.data.length} vé đã đặt</h3>
+        <h3>{list.total} vé đã đặt</h3>
         <Button
           className="small"
           onClick={() => {
             setUpdates({});
-            result.reload();
+            list.reload();
           }}
         >
           <Icon name="refresh" size={15} />
@@ -72,12 +116,9 @@ function TicketList({ api, user, movies, revision }) {
       </div>
       {showsError && <p className="hint">{showsError}</p>}
       <div className="tickets-list">
-        {[...result.data]
-          .sort((a, b) => new Date(b.bookingTime) - new Date(a.bookingTime))
-          .map((original) => {
+        {tickets.map((original) => {
             const booking = updates[original.bookingId] || original;
-            const show = shows[booking.showtimeId],
-              movie = movies.find((movie) => movie.movieId === show?.movieId);
+            const show = shows[booking.showtimeId];
             return (
               <article className="ticket-card" key={booking.bookingId}>
                 <div className="ticket-card-main">
@@ -86,17 +127,21 @@ function TicketList({ api, user, movies, revision }) {
                   </span>
                   <div>
                     <span className="eyebrow">{booking.bookingCode}</span>
-                    <h3>
-                      {movie?.title || `Suất chiếu #${booking.showtimeId}`}
-                    </h3>
+                    <h3>{titleOf(booking)}</h3>
                     <p>
                       {show
                         ? `${show.cinemaName} · ${show.roomName} · ${time(show.startTime)} ${date(show.startTime)}`
                         : `Booking #${booking.bookingId}`}
                     </p>
+                    {booking.seatLabels?.length > 0 && (
+                      <p className="ticket-seats">
+                        Ghế {booking.seatLabels.join(", ")}
+                      </p>
+                    )}
                     <small>
                       Đặt ngày {date(booking.bookingTime)} ·{" "}
-                      {time(booking.bookingTime)}
+                      {time(booking.bookingTime)} · Thanh toán:{" "}
+                      {labelOf(booking.paymentMethod)}
                     </small>
                   </div>
                   <div className="ticket-card-side">
@@ -137,6 +182,14 @@ function TicketList({ api, user, movies, revision }) {
             );
           })}
       </div>
+      {list.moreError && <p className="hint">{list.moreError}</p>}
+      <LoadMore
+        shown={tickets.length}
+        total={list.total}
+        onMore={list.loadMore}
+        loading={list.loadingMore}
+        ariaLabel="Xem thêm vé"
+      />
     </>
   );
 }
@@ -144,9 +197,7 @@ function TicketList({ api, user, movies, revision }) {
 export default function Tickets({ api, user, onLogin, movies, revision }) {
   return (
     <section className="container page-section">
-      <span className="eyebrow">NHỮNG CUỘC HẸN TRÊN MÀN ẢNH LỚN</span>
       <h1>Vé của tôi</h1>
-      <p>Tra cứu và theo dõi trạng thái vé của tài khoản đang đăng nhập.</p>
       {user ? (
         <TicketList
           key={user.userId}

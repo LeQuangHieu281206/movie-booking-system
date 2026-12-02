@@ -1,15 +1,26 @@
 import React, { useState } from "react";
-import { filterMovies, youtubeEmbed } from "../lib/domain.js";
+import { labelOf, youtubeEmbed } from "../lib/domain.js";
 import {
   Button,
   Empty,
   ErrorBox,
   Icon,
-  Loading,
+  LoadMore,
   Modal,
   Poster,
+  SearchSelect,
 } from "../components/UI.jsx";
+import { usePagedList } from "../lib/usePagedList.js";
+import { useDebounced } from "../lib/useDebounced.js";
+import { useMovieSearch } from "../lib/useMovieSearch.js";
+import {
+  MOVIE_FIRST_PAGE,
+  MOVIE_PAGE_SIZE,
+} from "../lib/pagination.js";
+import { MovieGridSkeleton } from "../components/Skeleton.jsx";
+import Select from "../components/Select.jsx";
 import ScheduleBoard from "../components/ScheduleBoard.jsx";
+import { DiscoverButton } from "../components/block/discover-button.jsx";
 
 export function MovieGrid({ movies, onMovie }) {
   return (
@@ -43,11 +54,7 @@ export function MovieGrid({ movies, onMovie }) {
             <span
               className={`status-dot ${movie.status === "UPCOMING" ? "upcoming" : ""}`}
             >
-              {movie.status === "UPCOMING"
-                ? "Sắp chiếu"
-                : movie.status === "ENDED"
-                  ? "Đã kết thúc"
-                  : "Đang chiếu"}
+              {labelOf(movie.status)}
             </span>
             <button className="text-button" onClick={() => onMovie(movie)}>
               {movie.status === "SHOWING" ? "Đặt vé" : "Chi tiết"}
@@ -60,18 +67,32 @@ export function MovieGrid({ movies, onMovie }) {
   );
 }
 
-export function Catalog({
-  data,
-  loading,
-  error,
-  reload,
-  onMovie,
-  home = false,
-}) {
+export function Catalog({ api, genres = [], onMovie, home = false }) {
   const [status, setStatus] = useState("SHOWING"),
     [query, setQuery] = useState(""),
     [genre, setGenre] = useState("");
-  const movies = filterMovies(data?.movies || [], { query, genre, status });
+  // Server lọc và cắt trang: mỗi lần chỉ tải 8 phim (2 dòng), gõ tìm kiếm thì
+  // chờ 300ms rồi mới gọi để không bắn một request mỗi phím.
+  const search = useDebounced(query, 300).trim();
+  const list = usePagedList(
+    ({ offset, size, signal }) =>
+      api.moviesPage(
+        { status, genreId: genre, title: search, offset, size },
+        { signal },
+      ),
+    [api, status, genre, search],
+    { firstSize: MOVIE_FIRST_PAGE, nextSize: MOVIE_PAGE_SIZE },
+  );
+  const movies = list.items;
+  let emptyTitle = "Hiện chưa có phim đang chiếu";
+  let emptyHint = "Các suất chiếu mới sẽ được cập nhật sớm.";
+  if (search || genre) {
+    emptyTitle = "Không tìm thấy phim phù hợp";
+    emptyHint = "Thử đổi từ khóa hoặc chọn thể loại khác.";
+  } else if (status === "UPCOMING") {
+    emptyTitle = "Hiện chưa có phim sắp chiếu";
+    emptyHint = "Phim mới sẽ xuất hiện ở đây ngay khi có lịch khởi chiếu.";
+  }
   return (
     <section
       className={`catalog section ${home ? "" : "page-section"}`}
@@ -79,7 +100,6 @@ export function Catalog({
     >
       <div className="section-heading">
         <div>
-          <span className="eyebrow">CÂU CHUYỆN TIẾP THEO CỦA BẠN</span>
           <h2>{home ? "Hôm nay xem gì?" : "Khám phá điện ảnh"}</h2>
         </div>
         <div className="segmented">
@@ -107,41 +127,48 @@ export function Catalog({
             aria-label="Tìm phim"
           />
         </label>
-        <label>
-          <span className="sr-only">Thể loại</span>
-          <select
-            value={genre}
-            onChange={(event) => setGenre(event.target.value)}
-          >
-            <option value="">Tất cả thể loại</option>
-            {data?.genres.map((genre) => (
-              <option key={genre.genreId} value={genre.genreId}>
-                {genre.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <span className="result-count">{movies.length} bộ phim</span>
+        <Select
+          label="Thể loại"
+          value={genre}
+          onChange={setGenre}
+          options={[
+            { value: "", label: "Tất cả thể loại" },
+            ...(genres || []).map((genre) => ({
+              value: genre.genreId,
+              label: genre.name,
+            })),
+          ]}
+        />
+        <span className="result-count">{list.total} bộ phim</span>
       </div>
-      {loading ? (
-        <Loading />
-      ) : error ? (
-        <ErrorBox message={error} onRetry={reload} />
+      {list.loading ? (
+        <MovieGridSkeleton />
+      ) : list.error ? (
+        <ErrorBox message={list.error} onRetry={list.reload} />
       ) : movies.length ? (
-        <MovieGrid movies={movies} onMovie={onMovie} />
+        <>
+          <MovieGrid movies={movies} onMovie={onMovie} />
+          {list.moreError && <p className="hint">{list.moreError}</p>}
+          <LoadMore
+            shown={movies.length}
+            total={list.total}
+            onMore={list.loadMore}
+            loading={list.loadingMore}
+            ariaLabel="Xem thêm phim"
+          />
+        </>
       ) : (
-        <Empty title="Chưa tìm thấy phim">
-          Thử đổi từ khóa hoặc bộ lọc. Nếu đang dùng backend, hãy kiểm tra dữ
-          liệu phim của nhóm.
-        </Empty>
+        <Empty title={emptyTitle}>{emptyHint}</Empty>
       )}
     </section>
   );
 }
 
-export function Home({ catalog, onMovie, onNavigate, onSchedule }) {
+export function Home({ api, catalog, onMovie, onNavigate, onSchedule }) {
   const hero = catalog.data?.movies.find((movie) => movie.status === "SHOWING");
   const [quickId, setQuickId] = useState("");
+  // Ô chọn phim tìm trên server theo tên, không tải sẵn toàn bộ danh sách phim.
+  const movieSearch = useMovieSearch(api);
   return (
     <>
       <section className="hero">
@@ -153,11 +180,6 @@ export function Home({ catalog, onMovie, onNavigate, onSchedule }) {
         )}
         <div className="hero-shade" />
         <div className="container hero-content">
-          <span className="eyebrow">
-            <span className="gold-line" />
-            MÀN ẢNH LỚN. CẢM XÚC TRỌN VẸN.
-          </span>
-          <p className="hero-kicker">Một chiếc vé nhỏ.</p>
           <h1>{hero ? hero.title : "Một thế giới cảm xúc."}</h1>
           <div className="hero-meta">
             <span className="outline-tag">
@@ -179,23 +201,13 @@ export function Home({ catalog, onMovie, onNavigate, onSchedule }) {
               "Tìm bộ phim yêu thích, chọn một chỗ ngồi thật vừa ý và tận hưởng câu chuyện trên màn ảnh lớn."}
           </p>
           <div className="button-row">
-            <Button
-              primary
-              onClick={() => (hero ? onMovie(hero) : onNavigate("movies"))}
-            >
-              <Icon name="ticket" size={18} />
-              Khám phá & đặt vé
-              <Icon name="arrow" size={18} />
-            </Button>
+            <DiscoverButton
+              label="Đặt vé ngay"
+              onClick={() => (hero ? onMovie(hero) : onNavigate("showtimes"))}
+            />
             {hero && (
               <Button onClick={() => onMovie(hero)}>Thông tin phim</Button>
             )}
-          </div>
-          <div className="hero-footnote">
-            <span className="hero-number">
-              01<span> / CINEROOM</span>
-            </span>
-            <span>Hẹn bạn ở rạp.</span>
           </div>
         </div>
       </section>
@@ -210,51 +222,51 @@ export function Home({ catalog, onMovie, onNavigate, onSchedule }) {
           <div className="quick-label">
             <Icon name="ticket" size={26} />
             <div>
-              <strong>Chọn phim. Chọn ghế.</strong>
-              <span>Cuộc hẹn điện ảnh bắt đầu từ đây</span>
+              <strong>Chọn phim</strong>
             </div>
           </div>
-          <label>
-            <span>BẠN MUỐN XEM PHIM GÌ?</span>
-            <select
+          <div className="quick-field">
+            <SearchSelect
+              label="Chọn phim"
+              options={movieSearch.options}
+              onQueryChange={movieSearch.search}
               value={quickId}
-              onChange={(event) => setQuickId(event.target.value)}
-            >
-              <option value="">Chọn bộ phim của bạn</option>
-              {catalog.data?.movies
-                .filter((movie) => movie.status === "SHOWING")
-                .map((movie) => (
-                  <option key={movie.movieId} value={movie.movieId}>
-                    {movie.title}
-                  </option>
-                ))}
-            </select>
-          </label>
+              onChange={setQuickId}
+              placeholder="Tìm phim bạn muốn xem…"
+              emptyText={
+                movieSearch.loading
+                  ? "Đang tìm phim…"
+                  : "Không tìm thấy phim đang chiếu"
+              }
+            />
+          </div>
           <Button primary type="submit">
             Tìm suất chiếu
             <Icon name="arrow" size={17} />
           </Button>
         </form>
-        <Catalog {...catalog} home onMovie={onMovie} />
+        <Catalog
+          api={api}
+          genres={catalog.data?.genres}
+          home
+          onMovie={onMovie}
+        />
         <section className="experience">
           <div>
-            <span className="eyebrow">DÀNH THỜI GIAN CHO ĐIỀU BẠN THÍCH</span>
             <h2>
               Rời màn hình nhỏ.
               <br />
               Bước vào câu chuyện lớn.
             </h2>
-            <p>Chọn rạp gần bạn và tìm một suất chiếu phù hợp.</p>
-            <Button onClick={() => onNavigate("cinemas")}>
-              Khám phá hệ thống rạp
-              <Icon name="arrow" size={16} />
-            </Button>
+            <DiscoverButton
+              label="Khám phá hệ thống rạp"
+              onClick={() => onNavigate("cinemas")}
+            />
           </div>
           <div className="experience-art">
             <Icon name="seat" size={64} />
             <div>
               <strong>Chỗ ngồi dành riêng cho bạn</strong>
-              <p>Tự chọn vị trí trên sơ đồ phòng chiếu</p>
             </div>
             <span className="decorative-ticket">
               CINEROOM
@@ -305,12 +317,11 @@ export function MovieDetail({ movie, api, onClose, onSelect }) {
       </div>
       <div className="subheading">
         <h3>Lịch chiếu & đặt vé</h3>
-        <span>Giờ Việt Nam (GMT+7)</span>
       </div>
       {movie.status === "UPCOMING" ? (
         <Empty title="Phim sắp ra mắt">Lịch chiếu sẽ được cập nhật sau.</Empty>
       ) : (
-        <ScheduleBoard api={api} movieId={movie.movieId} onSelect={onSelect} />
+        <ScheduleBoard api={api} movieId={movie.movieId} movieTitle={movie.title} movies={[movie]} onSelect={onSelect} />
       )}
       {trailerOpen && (
         <Modal

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, ErrorBox, Icon } from "./UI.jsx";
-import { statusText, money } from "../lib/domain.js";
+import { statusText, money, labelOf } from "../lib/domain.js";
 
 const DEFAULT_BANK = "MBBank";
 const DEFAULT_ACCOUNT = "1234567890";
@@ -119,7 +119,6 @@ export default function PaymentPanel({
         accountName: payment.accountName || parsed.accountName,
         referenceCode: payment.referenceCode || parsed.referenceCode,
       });
-      setNotice(payment.message || "Quét mã QR để hoàn tất thanh toán.");
       await loadPaymentHistory(latest.bookingId);
     });
   }
@@ -190,102 +189,118 @@ export default function PaymentPanel({
           {statusText(booking.status)}
         </span>
       </div>
+      <p className="hint">
+        Phương thức thanh toán: {labelOf(booking.paymentMethod)}
+      </p>
       {booking.status === "PAID" ? (
         <div className="success-note">
           <Icon name="check" />
-          Booking đã xác nhận thanh toán. Hẹn bạn tại rạp!
+          Booking đã xác nhận thanh toán.
         </div>
       ) : booking.status === "PENDING" ? (
-        <>
-          <p>
-            Số tiền cần chuyển: <strong>{money(booking.totalAmount)}</strong> ·
-            thanh toán tự động qua SePay (VietQR 24/7).
-          </p>
-          {latestFailed && (
-            <ErrorBox
-              message={`Giao dịch gần nhất chưa hợp lệ: ${latestFailed.failureReason}`}
-            />
-          )}
-          {qr ? (
-            <div className="sepay-checkout-grid">
-              <div className="qr-box">
-                <img src={qr} alt="Mã QR chuyển khoản SePay" />
-                <span className="sepay-live-pill">
-                  <span className="spinner" />
-                  Đang chờ xác nhận tự động từ SePay…
-                </span>
-              </div>
-              <div className="sepay-transfer-card">
-                <div className="sepay-transfer-head">
-                  <span className="eyebrow">THÔNG TIN CHUYỂN KHOẢN</span>
-                  <p className="hint">
-                    Quét mã QR hoặc chuyển khoản thủ công chính xác theo thông
-                    tin dưới đây:
-                  </p>
-                </div>
-                <div className="sepay-transfer-rows">
-                  <div className="sepay-row">
-                    <span>Ngân hàng</span>
-                    <strong>{meta.bankName}</strong>
-                  </div>
-                  <div className="sepay-row">
-                    <span>Chủ tài khoản</span>
-                    <strong>{meta.accountName}</strong>
-                  </div>
-                  <div className="sepay-row">
-                    <span>Số tài khoản</span>
-                    <div className="sepay-copy-group">
-                      <strong>{meta.accountNumber}</strong>
-                      <button
-                        type="button"
-                        className="sepay-copy-btn"
-                        onClick={() => copyValue("acc", meta.accountNumber)}
-                      >
-                        {copiedField === "acc" ? "Đã chép" : "Sao chép"}
-                      </button>
-                    </div>
-                  </div>
-                  <div className="sepay-row">
-                    <span>Số tiền</span>
-                    <div className="sepay-copy-group">
-                      <strong className="sepay-highlight">
-                        {money(booking.totalAmount)}
-                      </strong>
-                      <button
-                        type="button"
-                        className="sepay-copy-btn"
-                        onClick={() => copyValue("amount", booking.totalAmount)}
-                      >
-                        {copiedField === "amount" ? "Đã chép" : "Sao chép"}
-                      </button>
-                    </div>
-                  </div>
-                  <div className="sepay-row">
-                    <span>Nội dung CK (bắt buộc)</span>
-                    <div className="sepay-copy-group">
-                      <strong className="sepay-code">
-                        {meta.referenceCode}
-                      </strong>
-                      <button
-                        type="button"
-                        className="sepay-copy-btn"
-                        onClick={() => copyValue("des", meta.referenceCode)}
-                      >
-                        {copiedField === "des" ? "Đã chép" : "Sao chép"}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
+        booking.paymentMethod === "CASH" ? (
+          <>
+            <p>
+              Số tiền cần trả: <strong>{money(booking.totalAmount)}</strong> ·
+              thanh toán tiền mặt tại quầy.
+            </p>
+            <div className="notice">
+              Vé đang ở trạng thái Chờ thanh toán. Sau khi bạn trả tiền mặt tại
+              quầy, nhân viên rạp xác nhận và vé chuyển sang Đã thanh toán.
             </div>
-          ) : (
-            <div className="button-row">
-              <Button primary disabled={busy} onClick={createQr}>
-                {busy ? "Đang tạo mã…" : "Tạo mã QR thanh toán"}
-              </Button>
-            </div>
-          )}
-        </>
+          </>
+        ) : (
+          <>
+            <p>
+              Số tiền cần chuyển: <strong>{money(booking.totalAmount)}</strong> ·
+              thanh toán tự động qua SePay (VietQR 24/7).
+            </p>
+            {latestFailed && (
+              <ErrorBox
+                message={`Giao dịch gần nhất chưa hợp lệ: ${latestFailed.failureReason}`}
+              />
+            )}
+            {qr ? (
+              <div className="sepay-checkout-grid">
+                <div className="qr-box">
+                  <img src={qr} alt="Mã QR chuyển khoản SePay" />
+                  <span className="sepay-live-pill">
+                    <span className="spinner" />
+                    Đang chờ xác nhận tự động từ SePay…
+                  </span>
+                </div>
+                <div className="sepay-transfer-card">
+                  <div className="sepay-transfer-head">
+                    <span className="eyebrow">THÔNG TIN CHUYỂN KHOẢN</span>
+                    <p className="hint">
+                      Quét mã QR hoặc chuyển khoản thủ công chính xác theo thông
+                      tin dưới đây:
+                    </p>
+                  </div>
+                  <div className="sepay-transfer-rows">
+                    <div className="sepay-row">
+                      <span>Ngân hàng</span>
+                      <strong>{meta.bankName}</strong>
+                    </div>
+                    <div className="sepay-row">
+                      <span>Chủ tài khoản</span>
+                      <strong>{meta.accountName}</strong>
+                    </div>
+                    <div className="sepay-row">
+                      <span>Số tài khoản</span>
+                      <div className="sepay-copy-group">
+                        <strong>{meta.accountNumber}</strong>
+                        <button
+                          type="button"
+                          className="sepay-copy-btn"
+                          onClick={() => copyValue("acc", meta.accountNumber)}
+                        >
+                          {copiedField === "acc" ? "Đã chép" : "Sao chép"}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="sepay-row">
+                      <span>Số tiền</span>
+                      <div className="sepay-copy-group">
+                        <strong className="sepay-highlight">
+                          {money(booking.totalAmount)}
+                        </strong>
+                        <button
+                          type="button"
+                          className="sepay-copy-btn"
+                          onClick={() => copyValue("amount", booking.totalAmount)}
+                        >
+                          {copiedField === "amount" ? "Đã chép" : "Sao chép"}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="sepay-row">
+                      <span>Nội dung CK (bắt buộc)</span>
+                      <div className="sepay-copy-group">
+                        <strong className="sepay-code">
+                          {meta.referenceCode}
+                        </strong>
+                        <button
+                          type="button"
+                          className="sepay-copy-btn"
+                          onClick={() => copyValue("des", meta.referenceCode)}
+                        >
+                          {copiedField === "des" ? "Đã chép" : "Sao chép"}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="button-row">
+                <Button primary disabled={busy} onClick={createQr}>
+                  {busy ? "Đang tạo mã…" : "Tạo mã QR thanh toán"}
+                </Button>
+              </div>
+            )}
+          </>
+        )
       ) : (
         <p>
           Vé {booking.status === "CANCELLED" ? "đã hủy" : "đã hết hạn"}. Bạn có
@@ -320,7 +335,7 @@ export default function PaymentPanel({
       </div>
       {confirmCancel && (
         <div className="notice">
-          <p>Hủy booking này và yêu cầu backend trả ghế?</p>
+          <p>Hủy vé này và trả ghế về sơ đồ?</p>
           <div className="button-row">
             <Button disabled={busy} className="small danger" onClick={cancel}>
               Xác nhận hủy vé

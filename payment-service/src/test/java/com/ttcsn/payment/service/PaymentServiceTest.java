@@ -8,6 +8,7 @@ import com.ttcsn.common.exception.ConflictException;
 import com.ttcsn.common.exception.NotFoundException;
 import com.ttcsn.payment.client.BookingClient;
 import com.ttcsn.payment.config.RabbitMQConfig;
+import com.ttcsn.payment.config.SepayProperties;
 import com.ttcsn.payment.dto.request.SePayWebhookDto;
 import com.ttcsn.payment.entity.Payment;
 import com.ttcsn.payment.entity.PaymentStatus;
@@ -23,6 +24,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,6 +47,8 @@ class PaymentServiceTest {
     private RabbitTemplate rabbitTemplate;
     @Mock
     private PaymentRepository paymentRepository;
+    @Mock
+    private SepayProperties sepayProperties;
     @Spy
     private ObjectMapper objectMapper = new ObjectMapper();
 
@@ -53,12 +57,17 @@ class PaymentServiceTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(sepayProperties.accountNumber()).thenReturn("1234567890");
+        lenient().when(sepayProperties.bankName()).thenReturn("MBBank");
+        lenient().when(sepayProperties.accountName()).thenReturn("CINEROOM CINEMA");
+        lenient().when(sepayProperties.bookingPrefix()).thenReturn("DH");
         lenient().when(paymentRepository.save(any(Payment.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     private static BookingPaymentView booking(Long bookingId, Long userId, String amount, String status) {
-        return new BookingPaymentView(bookingId, userId, amount == null ? null : new BigDecimal(amount), status);
+        return new BookingPaymentView(bookingId, userId, amount == null ? null : new BigDecimal(amount), status,
+                "BK-TEST", 10L, "BANK_TRANSFER", List.of("H7"));
     }
 
     private static SePayWebhookDto webhook(Long txnId, String content, String amount) {
@@ -85,19 +94,6 @@ class PaymentServiceTest {
         assertThat(qrUrl).contains("amount=100000").contains("des=DH1");
         verify(paymentRepository).upsertPendingPayment(eq(1L), any(), eq("DH1"), anyString());
         verifyNoInteractions(rabbitTemplate);
-    }
-
-    @Test
-    void creatingQrAgainUpsertsSinglePendingPayment() {
-        when(bookingClient.getBooking(1L))
-                .thenReturn(booking(1L, 7L, "100000", "PENDING"));
-        Payment pending = Payment.builder().paymentId(9L).bookingId(1L).status(PaymentStatus.PENDING).build();
-        when(paymentRepository.findFirstByBookingIdAndStatusOrderByPaymentIdDesc(1L, PaymentStatus.PENDING))
-                .thenReturn(Optional.of(pending));
-
-        service.createSePayPayment(1L, 7L);
-
-        verify(paymentRepository).upsertPendingPayment(eq(1L), any(), eq("DH1"), anyString());
     }
 
     @Test

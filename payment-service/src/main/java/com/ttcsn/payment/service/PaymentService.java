@@ -8,6 +8,7 @@ import com.ttcsn.common.exception.ConflictException;
 import com.ttcsn.common.exception.NotFoundException;
 import com.ttcsn.payment.client.BookingClient;
 import com.ttcsn.payment.config.RabbitMQConfig;
+import com.ttcsn.payment.config.SepayProperties;
 import com.ttcsn.payment.dto.request.SePayWebhookDto;
 import com.ttcsn.payment.dto.response.PaymentHistoryResponse;
 import com.ttcsn.payment.entity.Payment;
@@ -17,7 +18,6 @@ import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,24 +48,12 @@ import java.util.UUID;
 public class PaymentService {
 
     private static final String PROVIDER_SEPAY = "SEPAY";
-    private static final String CURRENCY_VND = "VND";
-
-    @Value("${app.sepay.bank-name:MBBank}")
-    private String bankName = "MBBank";
-
-    @Value("${app.sepay.account-number:1234567890}")
-    private String accountNumber = "1234567890";
-
-    @Value("${app.sepay.account-name:CINEROOM CINEMA}")
-    private String accountName = "CINEROOM CINEMA";
-
-    @Value("${app.sepay.booking-prefix:DH}")
-    private String bookingPrefix = "DH";
 
     private final BookingClient bookingClient;
     private final RabbitTemplate rabbitTemplate;
     private final PaymentRepository paymentRepository;
     private final ObjectMapper objectMapper;
+    private final SepayProperties sepayProperties;
 
     /**
      * Xác thực booking, ghi nhận payment PENDING rồi sinh URL ảnh VietQR.
@@ -73,17 +61,18 @@ public class PaymentService {
     @Transactional
     public String createSePayPayment(Long bookingId, Long userId) {
         if (bookingId == null) {
-            throw new IllegalArgumentException("bookingId không được để trống");
+            throw new IllegalArgumentException("Thiếu thông tin đơn đặt vé. Vui lòng thử lại.");
         }
         if (userId == null) {
-            throw new IllegalArgumentException("Thiếu X-User-Id");
+            throw new IllegalArgumentException("Không xác định được người dùng. Vui lòng đăng nhập lại.");
         }
 
         BookingPaymentView booking = loadOwnedPendingBooking(bookingId, userId);
         BigDecimal amount = booking.totalAmount();
-        String referenceCode = bookingPrefix + bookingId;
+        String referenceCode = referenceCode(bookingId);
         String qrUrl = String.format("https://qr.sepay.vn/img?acc=%s&bank=%s&amount=%s&des=%s",
-                accountNumber, bankName, amount.toPlainString(), referenceCode);
+                sepayProperties.accountNumber(), sepayProperties.bankName(),
+                amount.toPlainString(), referenceCode);
 
         paymentRepository.upsertPendingPayment(bookingId, amount, referenceCode, qrUrl);
         Long paymentId = paymentRepository
@@ -128,19 +117,19 @@ public class PaymentService {
     }
 
     public String getBankName() {
-        return bankName;
+        return sepayProperties.bankName();
     }
 
     public String getAccountNumber() {
-        return accountNumber;
+        return sepayProperties.accountNumber();
     }
 
     public String getAccountName() {
-        return accountName;
+        return sepayProperties.accountName();
     }
 
     public String getReferenceCode(Long bookingId) {
-        return bookingId == null ? null : bookingPrefix + bookingId;
+        return bookingId == null ? null : referenceCode(bookingId);
     }
 
     /**
@@ -161,10 +150,11 @@ public class PaymentService {
             return;
         }
 
-        Long bookingId = extractBookingIdFromContent(content.toUpperCase(), bookingPrefix.toUpperCase());
+        Long bookingId = extractBookingIdFromContent(
+                content.toUpperCase(), sepayProperties.bookingPrefix().toUpperCase());
         if (bookingId == null) {
             log.warn("[payment-service] Không tìm thấy mã đối soát (prefix {}) trong nội dung: {}",
-                    bookingPrefix, content);
+                    sepayProperties.bookingPrefix(), content);
             return;
         }
 
@@ -189,12 +179,6 @@ public class PaymentService {
                     "Không đọc được booking " + bookingId + " để đối soát thanh toán", ex);
         }
 
-        if (booking == null) {
-            log.warn("[payment-service] Bỏ qua webhook vì booking {} không tồn tại, providerTxnId={}",
-                    bookingId, providerTxnId);
-            return;
-        }
-
         if (!"PENDING".equalsIgnoreCase(booking.status())) {
             recordFailed(bookingId, request, providerTxnId,
                     "Booking đang ở trạng thái " + booking.status() + ", không nhận thanh toán");
@@ -210,8 +194,8 @@ public class PaymentService {
             return;
         }
 
-        String referenceCode = bookingPrefix + bookingId;
-        String rawPayload = objectMapper.valueToTree(request).toString();
+        String referenceCode = referenceCode(bookingId);
+        String rawPayload = rawPayload(request);
         OffsetDateTime paidAt = OffsetDateTime.now();
         Long savedPaymentId;
 
@@ -246,7 +230,9 @@ public class PaymentService {
                 booking.userId(),
                 receivedAmount,
                 paidAt,
-                PaymentCompletedEvent.STATUS_SUCCESS
+                PaymentCompletedEvent.STATUS_SUCCESS,
+                PaymentCompletedEvent.METHOD_BANK_TRANSFER,
+                booking.bookingCode()
         );
         rabbitTemplate.convertAndSend(RabbitMQConfig.EXCHANGE, Topics.PAYMENT_COMPLETED, event);
 
@@ -259,8 +245,8 @@ public class PaymentService {
                 bookingId,
                 request.getTransferAmount() == null ? BigDecimal.ZERO : request.getTransferAmount(),
                 providerTxnId,
-                bookingPrefix + bookingId,
-                objectMapper.valueToTree(request).toString(),
+                referenceCode(bookingId),
+                rawPayload(request),
                 reason);
         if (inserted > 0) {
             log.warn("[payment-service] Ghi nhận payment FAILED cho bookingId={}, lý do: {}", bookingId, reason);
@@ -279,18 +265,26 @@ public class PaymentService {
         try {
             booking = bookingClient.getBooking(bookingId);
         } catch (FeignException.NotFound ex) {
-            throw new NotFoundException("Không tìm thấy đơn đặt vé với bookingId = " + bookingId);
+            throw new NotFoundException("Không tìm thấy đơn đặt vé. Đơn có thể đã bị xoá.");
         }
         if (booking == null || !Objects.equals(booking.userId(), userId)) {
-            throw new NotFoundException("Không tìm thấy đơn đặt vé với bookingId = " + bookingId);
+            throw new NotFoundException("Không tìm thấy đơn đặt vé. Đơn có thể đã bị xoá.");
         }
         if (!"PENDING".equals(booking.status())) {
-            throw new ConflictException("Đơn đặt vé không ở trạng thái chờ thanh toán");
+            throw new ConflictException("Đơn này không còn ở trạng thái chờ thanh toán. Vui lòng kiểm tra lại vé của bạn.");
         }
         if (booking.totalAmount() == null || booking.totalAmount().signum() <= 0) {
-            throw new ConflictException("Đơn đặt vé chưa có số tiền hợp lệ");
+            throw new ConflictException("Đơn đặt vé chưa có số tiền hợp lệ. Vui lòng tạo lại đơn.");
         }
         return booking;
+    }
+
+    private String referenceCode(Long bookingId) {
+        return sepayProperties.bookingPrefix() + bookingId;
+    }
+
+    private String rawPayload(SePayWebhookDto request) {
+        return objectMapper.valueToTree(request).toString();
     }
 
     /**

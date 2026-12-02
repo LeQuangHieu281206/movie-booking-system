@@ -10,8 +10,12 @@ import com.ttcsn.venue.entity.Cinema;
 import com.ttcsn.venue.exception.CinemaNotFoundException;
 import com.ttcsn.venue.repository.CinemaRepository;
 import com.ttcsn.venue.service.CinemaService;
+import com.ttcsn.common.dto.PageResponse;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,14 +28,33 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CinemaServiceImpl implements CinemaService {
 
+    // Thứ tự cố định để offset không bị lệch giữa các lần gọi.
+    private static final Sort CINEMA_ORDER = Sort.by(Sort.Direction.ASC, "cinemaId");
+
     private final CinemaRepository cinemaRepository;
 
     @Override
     public List<CinemaResponse> getAllCinemas() {
-        return cinemaRepository.findAll()
+        return cinemaRepository.findAll(CINEMA_ORDER)
                 .stream()
                 .map(this::toResponse)
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<CinemaResponse> getCinemasPage(String city, int offset, int size) {
+        // Lấy từ đầu tới hết đoạn cần rồi bỏ phần trước offset: đoạn luôn bắt đầu
+        // đúng vị trí dù kích thước trang đổi giữa các lần gọi (6 rạp rồi 3 rạp).
+        Page<Cinema> found = city == null || city.isBlank()
+                ? cinemaRepository.findAll(PageRequest.of(0, offset + size, CINEMA_ORDER))
+                : cinemaRepository.findByCityIgnoreCase(
+                        city.trim(), PageRequest.of(0, offset + size, CINEMA_ORDER));
+        List<CinemaResponse> items = PageResponse.slice(found.getContent(), offset, size)
+                .stream()
+                .map(this::toResponse)
+                .toList();
+        return PageResponse.of(items, offset, size, found.getTotalElements());
     }
 
     @Override
@@ -72,7 +95,6 @@ public class CinemaServiceImpl implements CinemaService {
         cinema.setAddress(request.address());
         cinema.setCity(request.city());
         cinema.setPhoneNumber(request.phoneNumber());
-        cinema.setUpdatedAt(java.time.OffsetDateTime.now());
         return toResponse(cinemaRepository.save(cinema));
     }
 

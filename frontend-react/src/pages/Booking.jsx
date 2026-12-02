@@ -1,16 +1,27 @@
 import React, { useRef, useState } from "react";
 import { useLoad } from "../lib/useLoad.js";
-import { bookingPayload, money, time, date } from "../lib/domain.js";
+import {
+  DEFAULT_PAYMENT_METHOD,
+  MAX_SEATS_PER_BOOKING,
+  PAYMENT_METHODS,
+  date,
+  isAdmin,
+  labelOf,
+  money,
+  time,
+} from "../lib/domain.js";
+import { assertCreatedBooking, prepareBooking } from "../booking/flow.js";
 import {
   Button,
   Empty,
   ErrorBox,
   Icon,
-  Loading,
   Modal,
   Poster,
 } from "../components/UI.jsx";
+import { SeatMapSkeleton } from "../components/Skeleton.jsx";
 import PaymentPanel from "../components/PaymentPanel.jsx";
+import Select from "../components/Select.jsx";
 
 export default function Booking({
   api,
@@ -31,15 +42,16 @@ export default function Booking({
   );
   const [selected, setSelected] = useState([]),
     [step, setStep] = useState(1),
-    [method, setMethod] = useState("BANK_TRANSFER");
+    [method, setMethod] = useState(DEFAULT_PAYMENT_METHOD);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [booking, setBooking] = useState(null),
     [uncertain, setUncertain] = useState(false),
     [agreed, setAgreed] = useState(false);
   const [freshSeats, setFreshSeats] = useState(null);
+  const [freshShow, setFreshShow] = useState(null);
   const submitting = useRef(false);
-  const show = result.data?.show,
+  const show = freshShow || result.data?.show,
     seats = freshSeats || result.data?.seats || [];
   const chosen = selected
     .map((id) => seats.find((seat) => seat.seatId === id))
@@ -58,17 +70,31 @@ export default function Booking({
         </div>
       </Modal>
     );
+  if (isAdmin(user.role))
+    return (
+      <Modal title="Không thể đặt vé" onClose={onClose}>
+        <Empty title="Tài khoản quản trị không đặt vé">
+          Vui lòng đăng xuất và dùng tài khoản khách hàng để đặt vé.
+        </Empty>
+        <div className="booking-actions">
+          <Button primary onClick={onClose}>
+            Đóng
+          </Button>
+        </div>
+      </Modal>
+    );
   function toggle(seat) {
     setError("");
     if (selected.includes(seat.seatId))
       setSelected(selected.filter((id) => id !== seat.seatId));
-    else if (selected.length >= 8)
-      setError("Bạn có thể chọn tối đa 8 ghế cho mỗi lần đặt.");
+    else if (selected.length >= MAX_SEATS_PER_BOOKING)
+      setError(`Bạn có thể chọn tối đa ${MAX_SEATS_PER_BOOKING} ghế cho mỗi lần đặt.`);
     else setSelected([...selected, seat.seatId]);
   }
   function reloadSeats() {
     setSelected([]);
     setFreshSeats(null);
+    setFreshShow(null);
     setError("");
     result.reload();
   }
@@ -79,27 +105,41 @@ export default function Booking({
     setError("");
     let posted = false;
     try {
-      const latestShow = await api.showtime(showtimeId);
-      const latestSeats = await api.seats(latestShow);
-      setFreshSeats(latestSeats);
-      const payload = bookingPayload(latestShow, latestSeats, selected, method);
-      if (Number(latestShow.basePrice) !== Number(show.basePrice))
-        throw new Error(
-          "Giá vé đã thay đổi. Hãy đóng cửa sổ và chọn lại suất chiếu để xác nhận giá mới.",
-        );
       if (!agreed)
         throw new Error(
           "Vui lòng kiểm tra thông tin và xác nhận trước khi đặt.",
         );
+      const prepared = await prepareBooking(api, {
+        show,
+        seats,
+        ids: selected,
+        paymentMethod: method,
+      });
+      setFreshShow(prepared.inventory.show);
+      setFreshSeats(prepared.inventory.seats);
+      setSelected(prepared.ids);
+      if (!prepared.payload) {
+        setError(prepared.message);
+        return;
+      }
       posted = true;
-      const saved = await api.createBooking(payload);
+      const saved = assertCreatedBooking(
+        await api.createBooking(prepared.payload),
+        { ...prepared.payload, userId: user.userId },
+      );
       setBooking(saved);
+      // Vé tiền mặt không có bước QR: về ngay Vé của tôi, vé ở trạng thái
+      // Chờ thanh toán cho tới khi quản trị viên xác nhận đã thu tiền.
+      if (saved.paymentMethod === "CASH") {
+        onTickets();
+        return;
+      }
       setStep(3);
     } catch (error) {
       if (posted && (!error.status || error.status >= 500)) {
         setUncertain(true);
         setError(
-          `${error.message} Chưa xác định được booking đã tạo hay chưa. Hãy mở Vé của tôi để kiểm tra trước khi đặt lại.`,
+          "Chưa xác định được đơn đã được tạo hay chưa. Vui lòng mở mục Vé của tôi để kiểm tra trước khi đặt lại.",
         );
       } else {
         setError(error.message);
@@ -133,12 +173,13 @@ export default function Booking({
         )}
       </ol>
       {result.loading ? (
-        <Loading label="Đang tải sơ đồ ghế…" />
+        <SeatMapSkeleton />
       ) : result.error ? (
         <ErrorBox message={result.error} onRetry={reloadSeats} />
       ) : (
-        <div className="booking-layout">
+        <div className="booking-layout fade-in">
           <div className="booking-main">
+            <div className="step-in" key={booking ? "ticket" : step}>
             {step === 1 && (
               <>
                 <div className="subheading">
@@ -148,14 +189,9 @@ export default function Booking({
                     Tải lại ghế
                   </Button>
                 </div>
-                <p className="hint">
-                  Ghế được xác nhận khi backend tạo booking. Tối đa 8 ghế mỗi
-                  lần đặt.
-                </p>
                 {!seats.length ? (
                   <Empty title="Suất chiếu chưa có ghế">
-                    Nhóm cần kiểm tra ghế của phòng và dữ liệu ghế theo suất
-                    chiếu.
+                    Suất chiếu này chưa có sơ đồ ghế. Vui lòng chọn suất khác.
                   </Empty>
                 ) : (
                   <>
@@ -211,10 +247,6 @@ export default function Booking({
                         Đã đặt / đang giữ
                       </span>
                     </div>
-                    <p className="hint">
-                      Giá theo suất chiếu áp dụng cho mỗi ghế; backend hiện chưa
-                      có bảng phụ thu VIP.
-                    </p>
                   </>
                 )}
               </>
@@ -234,23 +266,26 @@ export default function Booking({
                     </small>
                   </div>
                 </div>
-                <label className="payment-method">
-                  Phương thức ghi nhận
-                  <select
+                <div className="payment-method">
+                  <span>Phương thức thanh toán</span>
+                  <Select
+                    label="Phương thức thanh toán"
                     value={method}
                     disabled={busy}
-                    onChange={(event) => setMethod(event.target.value)}
-                  >
-                    <option value="BANK_TRANSFER">Chuyển khoản</option>
-                    <option value="CASH">Tiền mặt</option>
-                    <option value="CARD">Thẻ</option>
-                    <option value="E_WALLET">Ví điện tử</option>
-                  </select>
-                </label>
-                <div className="notice">
-                  Bước này tạo booking chờ thanh toán. Phần thanh toán tiếp theo
-                  là mô phỏng, không thu tiền thật.
+                    onChange={setMethod}
+                    options={PAYMENT_METHODS.map((value) => ({
+                      value,
+                      label: labelOf(value),
+                    }))}
+                  />
                 </div>
+                {method === "CASH" && (
+                  <p className="hint">
+                    Vé tiền mặt được giữ ở trạng thái Chờ thanh toán. Bạn trả
+                    tiền tại quầy, nhân viên rạp xác nhận để vé chuyển sang Đã
+                    thanh toán.
+                  </p>
+                )}
                 <label className="checkbox-label">
                   <input
                     type="checkbox"
@@ -307,7 +342,11 @@ export default function Booking({
                     disabled={!user || !agreed || busy || uncertain}
                     onClick={submit}
                   >
-                    {busy ? "Đang xác nhận…" : "Xác nhận đặt vé"}
+                    {busy
+                      ? "Đang xác nhận…"
+                      : method === "CASH"
+                        ? "Đặt vé và trả tiền tại quầy"
+                        : "Xác nhận đặt vé"}
                   </Button>
                 </>
               )}
@@ -318,13 +357,13 @@ export default function Booking({
                 </Button>
               )}
             </div>
+            </div>
           </div>
           <aside className="booking-summary">
             {movie && (
               <div className="summary-movie">
                 <Poster movie={movie} />
                 <div>
-                  <span className="eyebrow">BỘ PHIM CỦA BẠN</span>
                   <h3>{movie.title}</h3>
                   <p>
                     {movie.ageRestriction} · {movie.durationMinutes} phút
