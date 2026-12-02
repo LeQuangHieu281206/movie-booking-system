@@ -24,6 +24,9 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     boolean existsByProviderAndProviderTxnId(String provider, String providerTxnId);
 
+    /** Lịch sử giao dịch của một booking, mới nhất trước. */
+    List<Payment> findByBookingIdOrderByPaymentIdDesc(Long bookingId);
+
     /** Payment PENDING cũ, dùng cho job đối soát trạng thái booking. */
     List<Payment> findTop50ByStatusAndCreatedAtBeforeOrderByPaymentIdAsc(
             PaymentStatus status, OffsetDateTime before);

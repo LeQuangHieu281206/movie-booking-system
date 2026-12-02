@@ -10,6 +10,7 @@ import com.ttcsn.payment.client.BookingClient;
 import com.ttcsn.payment.config.RabbitMQConfig;
 import com.ttcsn.payment.config.SepayProperties;
 import com.ttcsn.payment.dto.request.SePayWebhookDto;
+import com.ttcsn.payment.dto.response.PaymentHistoryResponse;
 import com.ttcsn.payment.entity.Payment;
 import com.ttcsn.payment.entity.PaymentStatus;
 import com.ttcsn.payment.repository.PaymentRepository;
@@ -22,11 +23,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Service xử lý nghiệp vụ thanh toán tích hợp cổng SePay (mô hình SOA).
@@ -48,9 +48,6 @@ import java.util.regex.Pattern;
 public class PaymentService {
 
     private static final String PROVIDER_SEPAY = "SEPAY";
-    private static final String BOOKING_PREFIX = "DH";
-    private static final Pattern BOOKING_REFERENCE =
-            Pattern.compile(Pattern.quote(BOOKING_PREFIX) + "(\\d+)");
 
     private final BookingClient bookingClient;
     private final RabbitTemplate rabbitTemplate;
@@ -89,6 +86,53 @@ public class PaymentService {
     }
 
     /**
+     * Truy vấn lịch sử giao dịch thanh toán của một booking.
+     * Chỉ chủ sở hữu booking hoặc ADMIN mới được phép xem (trả 404 nếu không thuộc user).
+     */
+    @Transactional(readOnly = true)
+    public List<PaymentHistoryResponse> getPaymentsByBookingId(Long bookingId, Long userId, String userRole) {
+        if (bookingId == null) {
+            throw new IllegalArgumentException("bookingId không được để trống");
+        }
+        if (userId == null) {
+            throw new IllegalArgumentException("Thiếu X-User-Id");
+        }
+
+        BookingPaymentView booking;
+        try {
+            booking = bookingClient.getBooking(bookingId);
+        } catch (FeignException.NotFound ex) {
+            throw new NotFoundException("Không tìm thấy đơn đặt vé với bookingId = " + bookingId);
+        }
+
+        boolean isAdmin = "ADMIN".equalsIgnoreCase(userRole);
+        if (booking == null || (!isAdmin && !Objects.equals(booking.userId(), userId))) {
+            throw new NotFoundException("Không tìm thấy đơn đặt vé với bookingId = " + bookingId);
+        }
+
+        return paymentRepository.findByBookingIdOrderByPaymentIdDesc(bookingId)
+                .stream()
+                .map(PaymentHistoryResponse::from)
+                .toList();
+    }
+
+    public String getBankName() {
+        return sepayProperties.bankName();
+    }
+
+    public String getAccountNumber() {
+        return sepayProperties.accountNumber();
+    }
+
+    public String getAccountName() {
+        return sepayProperties.accountName();
+    }
+
+    public String getReferenceCode(Long bookingId) {
+        return bookingId == null ? null : referenceCode(bookingId);
+    }
+
+    /**
      * Xử lý webhook SePay.
      *
      * <p>Idempotent theo {@code provider_txn_id}: webhook retry với cùng ID giao dịch
@@ -106,10 +150,11 @@ public class PaymentService {
             return;
         }
 
-        Long bookingId = extractBookingId(content.toUpperCase());
+        Long bookingId = extractBookingIdFromContent(
+                content.toUpperCase(), sepayProperties.bookingPrefix().toUpperCase());
         if (bookingId == null) {
             log.warn("[payment-service] Không tìm thấy mã đối soát (prefix {}) trong nội dung: {}",
-                    BOOKING_PREFIX, content);
+                    sepayProperties.bookingPrefix(), content);
             return;
         }
 
@@ -235,23 +280,42 @@ public class PaymentService {
     }
 
     private String referenceCode(Long bookingId) {
-        return BOOKING_PREFIX + bookingId;
+        return sepayProperties.bookingPrefix() + bookingId;
     }
 
     private String rawPayload(SePayWebhookDto request) {
         return objectMapper.valueToTree(request).toString();
     }
 
-    private Long extractBookingId(String content) {
-        Matcher matcher = BOOKING_REFERENCE.matcher(content);
-        if (!matcher.find()) {
-            return null;
-        }
+    /**
+     * Trích xuất bookingId từ nội dung chuyển khoản (hỗ trợ cả "DH123", "DH-123", "DH 123").
+     */
+    private Long extractBookingIdFromContent(String content, String prefix) {
         try {
-            return Long.parseLong(matcher.group(1));
-        } catch (NumberFormatException ex) {
-            log.error("[payment-service] Mã booking trong nội dung webhook không phải số hợp lệ: {}", content);
-            return null;
+            int idx = content.indexOf(prefix);
+            while (idx >= 0) {
+                int cursor = idx + prefix.length();
+                while (cursor < content.length()
+                        && (content.charAt(cursor) == ' ' || content.charAt(cursor) == '-' || content.charAt(cursor) == '_')) {
+                    cursor++;
+                }
+                StringBuilder idStr = new StringBuilder();
+                for (int i = cursor; i < content.length(); i++) {
+                    char c = content.charAt(i);
+                    if (Character.isDigit(c)) {
+                        idStr.append(c);
+                    } else {
+                        break;
+                    }
+                }
+                if (!idStr.isEmpty()) {
+                    return Long.parseLong(idStr.toString());
+                }
+                idx = content.indexOf(prefix, idx + prefix.length());
+            }
+        } catch (Exception e) {
+            log.error("[payment-service] Lỗi trích xuất Booking ID từ nội dung Webhook: {}", content, e);
         }
+        return null;
     }
 }
