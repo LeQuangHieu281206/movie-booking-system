@@ -25,13 +25,11 @@ x-backend: &backend
   build:
     context: .
     dockerfile: Dockerfile
-  restart: unless-stopped
   environment: *common-env
 
 services:
   rabbitmq:
     image: rabbitmq:3.13-management
-    restart: unless-stopped
     ports:
       - "5672:5672"    # AMQP
       - "15672:15672"  # Management UI (guest/guest)
@@ -176,7 +174,6 @@ services:
     image: movie-booking-frontend:latest
     build:
       context: ./frontend-react
-    restart: unless-stopped
     ports:
       - "5173:80"
     depends_on:
