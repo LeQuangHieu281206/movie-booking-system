@@ -2,9 +2,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { Button, ErrorBox, Icon } from "./UI.jsx";
 import { statusText, money } from "../lib/domain.js";
 
-const DEFAULT_BANK = "MBBank";
-const DEFAULT_ACCOUNT = "1234567890";
-const DEFAULT_HOLDER = "CINEROOM CINEMA";
+const DEFAULT_BANK = "Vietcombank";
+const DEFAULT_ACCOUNT = "9938668675";
+const DEFAULT_HOLDER = "VI TIEN THANH";
 
 function parseQrParams(qrUrl, bookingId) {
   const fallback = {

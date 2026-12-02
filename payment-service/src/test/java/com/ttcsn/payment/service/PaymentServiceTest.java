@@ -82,7 +82,11 @@ class PaymentServiceTest {
 
         String qrUrl = service.createSePayPayment(1L, 7L);
 
-        assertThat(qrUrl).contains("amount=100000").contains("des=DH1");
+        assertThat(qrUrl)
+                .contains("acc=9938668675")
+                .contains("bank=Vietcombank")
+                .contains("amount=100000")
+                .contains("des=DH1");
         verify(paymentRepository).upsertPendingPayment(eq(1L), any(), eq("DH1"), anyString());
         verifyNoInteractions(rabbitTemplate);
     }

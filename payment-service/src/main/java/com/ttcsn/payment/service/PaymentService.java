@@ -50,14 +50,14 @@ public class PaymentService {
     private static final String PROVIDER_SEPAY = "SEPAY";
     private static final String CURRENCY_VND = "VND";
 
-    @Value("${app.sepay.bank-name:MBBank}")
-    private String bankName = "MBBank";
+    @Value("${app.sepay.bank-name:Vietcombank}")
+    private String bankName = "Vietcombank";
 
-    @Value("${app.sepay.account-number:1234567890}")
-    private String accountNumber = "1234567890";
+    @Value("${app.sepay.account-number:9938668675}")
+    private String accountNumber = "9938668675";
 
-    @Value("${app.sepay.account-name:CINEROOM CINEMA}")
-    private String accountName = "CINEROOM CINEMA";
+    @Value("${app.sepay.account-name:VI TIEN THANH}")
+    private String accountName = "VI TIEN THANH";
 
     @Value("${app.sepay.booking-prefix:DH}")
     private String bookingPrefix = "DH";
