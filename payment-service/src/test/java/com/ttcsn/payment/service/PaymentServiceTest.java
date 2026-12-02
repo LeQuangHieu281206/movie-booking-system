@@ -24,6 +24,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,7 +64,8 @@ class PaymentServiceTest {
     }
 
     private static BookingPaymentView booking(Long bookingId, Long userId, String amount, String status) {
-        return new BookingPaymentView(bookingId, userId, amount == null ? null : new BigDecimal(amount), status);
+        return new BookingPaymentView(bookingId, userId, amount == null ? null : new BigDecimal(amount), status,
+                "BK-TEST", 10L, "BANK_TRANSFER", List.of("H7"));
     }
 
     private static SePayWebhookDto webhook(Long txnId, String content, String amount) {

@@ -111,9 +111,8 @@ Khi thanh toán thành công, `payment-service` publish `payment.completed` → 
 lấy email người đặt từ `user-service` (`GET /internal/users/{id}/contact`) rồi gửi mail
 "Xác nhận thanh toán vé" kèm mã đơn, số tiền, thời điểm thanh toán.
 
-- **Mặc định (dev)**: `docker-compose.yml` đã có **Mailpit** — mail không ra ngoài mà xem tại
-  **http://localhost:8025**. Không cần cấu hình gì.
-- **Gửi mail thật**: thêm vào `.env` (xem mẫu trong `.env.example`):
+- **Bắt buộc cấu hình SMTP**: không đặt `MAIL_HOST` thì mail không được gửi (chỉ ghi log).
+  Thêm vào `.env` (xem mẫu trong `.env.example`):
 
 ```bash
 MAIL_HOST=smtp.gmail.com
@@ -125,11 +124,14 @@ MAIL_SMTP_STARTTLS=true
 MAIL_FROM=your-account@gmail.com
 ```
 
-rồi `docker compose up -d notification-service`.
+rồi `docker compose up -d --force-recreate notification-service` (compose chỉ đọc `.env`
+lúc tạo container).
 
 - Mail chỉ gửi khi event `SUCCESS`; event `FAILED` chỉ log. Nếu SMTP chưa cấu hình hoặc lỗi,
   listener vẫn hoàn tất (không redeliver vô hạn), chỉ ghi log cảnh báo.
 - `MAIL_ENABLED=false` để tắt hoàn toàn.
+- Tuỳ chọn: `MAIL_SUPPORT_CONTACT="email hotro@cineroom.vn hoặc 1900 1234"` để in thêm câu
+  liên hệ hỗ trợ trong mail (bỏ trống thì không hiện).
 
 ### Áp migration database
 

@@ -19,17 +19,25 @@ import com.ttcsn.booking.repository.BookingRepository;
 import com.ttcsn.booking.service.BookingSeatReleaser;
 import com.ttcsn.booking.service.BookingService;
 import com.ttcsn.common.dto.BookingPaymentView;
+import com.ttcsn.common.dto.PageResponse;
 import com.ttcsn.common.dto.SeatHoldResult;
 import com.ttcsn.common.dto.SeatIdsRequest;
 import com.ttcsn.common.dto.SeatDto;
 import com.ttcsn.common.dto.ShowtimeView;
 import com.ttcsn.common.exception.ConflictException;
+import com.ttcsn.common.event.PaymentCompletedEvent;
 import com.ttcsn.common.exception.ForbiddenException;
 import com.ttcsn.common.exception.NotFoundException;
 import com.ttcsn.common.security.Roles;
+import com.ttcsn.booking.config.RabbitMQConfig;
+import com.ttcsn.common.event.Topics;
 import lombok.RequiredArgsConstructor;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -151,6 +159,7 @@ public class BookingServiceImpl implements BookingService {
     private final MovieClient movieClient;    // SOA: đọc thông tin Phim/Suất chiếu (sync)
     private final VenueClient venueClient;    // SOA: kiểm tra phòng chiếu (sync)
     private final ShowtimeClient showtimeClient; // internal: hold/release ghế (sync)
+    private final RabbitTemplate rabbitTemplate;  // phát event khi thu tiền mặt tại quầy
 
     @Override
     public List<BookingResponse> getAllBookings(String role) {
@@ -350,7 +359,11 @@ public class BookingServiceImpl implements BookingService {
         }
         // Ghế vẫn BOOKED: vé tiền mặt đã được thu tiền tại quầy, không nhả ghế.
         booking.setStatus(BookingStatus.PAID);
-        return convertToResponse(bookingRepository.save(booking));
+        Booking paid = bookingRepository.save(booking);
+        // Phát event như thanh toán chuyển khoản để notification-service gửi email vé.
+        // Booking đã PAID nên listener của chính service này bỏ qua (idempotent).
+        publishCashPaid(paid);
+        return convertToResponse(paid);
     }
 
     /**
@@ -407,11 +420,17 @@ public class BookingServiceImpl implements BookingService {
     public BookingPaymentView getPaymentView(Long id) {
         Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new BookingNotFoundException(id));
+        // Dùng chung bộ chuyển đổi với danh sách vé để có mã đơn và vị trí ghế.
+        BookingResponse view = convertToResponse(booking);
         return new BookingPaymentView(
-                booking.getBookingId(),
-                booking.getUserId(),
-                booking.getTotalAmount(),
-                booking.getStatus() != null ? booking.getStatus().name() : null
+                view.bookingId(),
+                view.userId(),
+                view.totalAmount(),
+                view.status() != null ? view.status().name() : null,
+                view.bookingCode(),
+                view.showtimeId(),
+                view.paymentMethod() != null ? view.paymentMethod().name() : null,
+                view.seatLabels()
         );
     }
 
@@ -428,6 +447,31 @@ public class BookingServiceImpl implements BookingService {
     private static void requireAdmin(String role) {
         if (!Roles.isAdmin(role)) {
             throw new ForbiddenException("Bạn không có quyền thực hiện thao tác này");
+        }
+    }
+
+    /**
+     * Báo cho các service khác biết vé tiền mặt đã được thu tiền tại quầy.
+     * Không qua cổng thanh toán nên không có paymentId thật — sinh UUID đại diện.
+     * Lỗi publish không được làm hỏng thao tác thu tiền: chỉ ghi log.
+     */
+    private void publishCashPaid(Booking booking) {
+        try {
+            rabbitTemplate.convertAndSend(
+                    RabbitMQConfig.EXCHANGE,
+                    Topics.PAYMENT_COMPLETED,
+                    new PaymentCompletedEvent(
+                            UUID.randomUUID(),
+                            booking.getBookingId(),
+                            booking.getUserId(),
+                            booking.getTotalAmount(),
+                            OffsetDateTime.now(VN_ZONE),
+                            PaymentCompletedEvent.STATUS_SUCCESS,
+                            PaymentCompletedEvent.METHOD_CASH,
+                            booking.getBookingCode()));
+        } catch (RuntimeException ex) {
+            log.warn("[booking-service] Không phát được event thanh toán tiền mặt cho booking #{}: {}",
+                    booking.getBookingId(), ex.getMessage());
         }
     }
 

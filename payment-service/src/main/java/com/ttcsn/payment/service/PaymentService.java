@@ -185,7 +185,9 @@ public class PaymentService {
                 booking.userId(),
                 receivedAmount,
                 paidAt,
-                PaymentCompletedEvent.STATUS_SUCCESS
+                PaymentCompletedEvent.STATUS_SUCCESS,
+                PaymentCompletedEvent.METHOD_BANK_TRANSFER,
+                booking.bookingCode()
         );
         rabbitTemplate.convertAndSend(RabbitMQConfig.EXCHANGE, Topics.PAYMENT_COMPLETED, event);
 

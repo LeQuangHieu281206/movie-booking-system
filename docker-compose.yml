@@ -39,16 +39,6 @@ services:
       timeout: 5s
       retries: 10
 
-  # Hộp thư dev: nhận mọi email notification-service gửi (SMTP 1025, xem tại
-  # http://localhost:8025). Muốn gửi mail thật thì đặt MAIL_* trong .env trỏ tới
-  # SMTP của bạn (Gmail/Brevo/...).
-  mailpit:
-    image: axllent/mailpit:v1.21
-    restart: unless-stopped
-    ports:
-      - "8025:8025"    # Web UI + API xem mail
-      - "1025:1025"    # SMTP nội bộ cho notification-service
-
   eureka-server:
     <<: *backend
     command: ["/app/eureka-server.jar"]
@@ -137,16 +127,18 @@ services:
       <<: *common-env
       SPRING_RABBITMQ_HOST: rabbitmq
       EUREKA_HOSTNAME: notification-service
-      # Mail vé sau khi thanh toán SUCCESS (mặc định gửi vào Mailpit ở trên).
+      # Mail vé sau khi thanh toán SUCCESS. Không đặt MAIL_HOST = không gửi,
+      # service chỉ ghi log (xem README mục "Email xác nhận vé").
       MAIL_ENABLED: ${MAIL_ENABLED:-true}
-      MAIL_HOST: ${MAIL_HOST:-mailpit}
-      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
       MAIL_USERNAME: ${MAIL_USERNAME:-}
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
-      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
-      MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-false}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-true}
+      MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-true}
       MAIL_FROM: ${MAIL_FROM:-no-reply@cineroom.local}
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-CineRoom}
+      MAIL_SUPPORT_CONTACT: ${MAIL_SUPPORT_CONTACT:-}
 
   api-gateway:
     <<: *backend

@@ -33,6 +33,8 @@ notification:
     enabled: ${MAIL_ENABLED:true}
     from: ${MAIL_FROM:no-reply@cineroom.local}
     from-name: ${MAIL_FROM_NAME:CineRoom}
+    # Tuỳ chọn: câu liên hệ hỗ trợ in trong mail, vd "email hotro@cineroom.vn hoặc 1900 1234".
+    support-contact: ${MAIL_SUPPORT_CONTACT:}
 
 eureka:
   instance:

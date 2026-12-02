@@ -16,6 +16,7 @@ import com.ttcsn.booking.repository.BookingDetailRepository;
 import com.ttcsn.booking.repository.BookingRepository;
 import com.ttcsn.booking.service.BookingSeatReleaser;
 import com.ttcsn.common.dto.BookingPaymentView;
+import com.ttcsn.common.event.PaymentCompletedEvent;
 import com.ttcsn.common.dto.RoomDto;
 import com.ttcsn.common.dto.SeatHoldResult;
 import com.ttcsn.common.dto.SeatDto;
@@ -25,6 +26,7 @@ import com.ttcsn.common.exception.ConflictException;
 import com.ttcsn.common.exception.ForbiddenException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -38,8 +40,11 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -62,6 +67,8 @@ class BookingServiceImplTest {
     private ShowtimeClient showtimeClient;
     @Mock
     private BookingSeatReleaser seatReleaser;
+    @Mock
+    private RabbitTemplate rabbitTemplate;
 
     @InjectMocks
     private BookingServiceImpl service;
@@ -206,6 +213,37 @@ class BookingServiceImplTest {
     }
 
     @Test
+    void confirmingCashPublishesSuccessEventWithCashMethod() {
+        when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking(1L, 2L, BookingStatus.PENDING)));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(bookingDetailRepository.findByBooking_BookingIdIn(any())).thenReturn(List.of());
+
+        service.confirmCashPayment(1L, "ADMIN");
+
+        ArgumentCaptor<PaymentCompletedEvent> captor = ArgumentCaptor.forClass(PaymentCompletedEvent.class);
+        verify(rabbitTemplate).convertAndSend(eq("mb.topic.exchange"), eq("payment.completed"), captor.capture());
+        PaymentCompletedEvent event = captor.getValue();
+        assertEquals(1L, event.bookingId());
+        assertEquals(2L, event.userId());
+        assertEquals("BK-1", event.bookingCode());
+        assertEquals(PaymentCompletedEvent.STATUS_SUCCESS, event.status());
+        assertEquals(PaymentCompletedEvent.METHOD_CASH, event.paymentMethod());
+        assertNotNull(event.paymentTime());
+    }
+
+    @Test
+    void confirmingCashTwiceDoesNotPublishTwice() {
+        Booking paid = booking(1L, 2L, BookingStatus.PAID);
+        when(bookingRepository.findById(1L)).thenReturn(Optional.of(paid));
+        when(bookingDetailRepository.findByBooking_BookingIdIn(any())).thenReturn(List.of());
+
+        service.confirmCashPayment(1L, "ADMIN");
+
+        verify(rabbitTemplate, never()).convertAndSend(anyString(), anyString(), any(PaymentCompletedEvent.class));
+        verify(bookingRepository, never()).save(any(Booking.class));
+    }
+
+    @Test
     void cannotConfirmCashPaymentForBankTransferBooking() {
         Booking booking = Booking.builder()
                 .bookingId(1L)
@@ -281,6 +319,7 @@ class BookingServiceImplTest {
     @Test
     void paymentViewReturnsServerStoredAmountAndStatus() {
         when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking(1L, 2L, BookingStatus.PENDING)));
+        when(bookingDetailRepository.findByBooking_BookingIdIn(any())).thenReturn(List.of());
 
         BookingPaymentView view = service.getPaymentView(1L);
 

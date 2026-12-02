@@ -56,7 +56,7 @@ class PaymentReconciliationJobTest {
                 eq(PaymentStatus.PENDING), any(OffsetDateTime.class)))
                 .thenReturn(List.of(payment));
         when(bookingClient.getBooking(30L))
-                .thenReturn(new BookingPaymentView(30L, 1L, BigDecimal.TEN, "CANCELLED"));
+                .thenReturn(new BookingPaymentView(30L, 1L, BigDecimal.TEN, "CANCELLED", null, null, null, List.of()));
         when(paymentRepository.closeIfPending(eq(10L), eq(PaymentStatus.CANCELLED), any()))
                 .thenReturn(1);
 
@@ -72,7 +72,7 @@ class PaymentReconciliationJobTest {
                 eq(PaymentStatus.PENDING), any(OffsetDateTime.class)))
                 .thenReturn(List.of(payment));
         when(bookingClient.getBooking(31L))
-                .thenReturn(new BookingPaymentView(31L, 1L, BigDecimal.TEN, "EXPIRED"));
+                .thenReturn(new BookingPaymentView(31L, 1L, BigDecimal.TEN, "EXPIRED", null, null, null, List.of()));
         when(paymentRepository.closeIfPending(eq(11L), eq(PaymentStatus.EXPIRED), any()))
                 .thenReturn(1);
 
@@ -88,7 +88,7 @@ class PaymentReconciliationJobTest {
                 eq(PaymentStatus.PENDING), any(OffsetDateTime.class)))
                 .thenReturn(List.of(payment));
         when(bookingClient.getBooking(32L))
-                .thenReturn(new BookingPaymentView(32L, 1L, BigDecimal.TEN, "PENDING"));
+                .thenReturn(new BookingPaymentView(32L, 1L, BigDecimal.TEN, "PENDING", null, null, null, List.of()));
 
         job.closePendingPaymentsOfClosedBookings();
 

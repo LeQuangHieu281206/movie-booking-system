@@ -94,6 +94,6 @@ class PaymentCompletedListenerTest {
     private static PaymentCompletedEvent event(String status) {
         return new PaymentCompletedEvent(
                 UUID.randomUUID(), 1L, 7L, new BigDecimal("100000"),
-                OffsetDateTime.now(), status);
+                OffsetDateTime.now(), status, PaymentCompletedEvent.METHOD_BANK_TRANSFER, "BK-1");
     }
 }
