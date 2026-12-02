@@ -555,3 +555,13 @@ html {
     transform: none;
   }
 }
+
+/* ---------- Xem thêm (phim, vé, rạp) ---------- */
+.load-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 34px;
+}
+.load-more .button {
+  min-width: 150px;
+}

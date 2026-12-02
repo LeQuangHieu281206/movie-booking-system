@@ -8,12 +8,12 @@ import {
   cinemaList,
   cityList,
   longDayLabel,
-  movieOptions,
   sameId,
   showtimeDays,
   weekdayLabel,
 } from "../lib/venues.js";
 import { Button, Empty, ErrorBox, Icon, SearchSelect } from "./UI.jsx";
+import { useMovieSearch } from "../lib/useMovieSearch.js";
 import { ScheduleSkeleton } from "./Skeleton.jsx";
 
 // Luồng đặt vé: Phim → Thành phố → Rạp chiếu → Ngày → Suất chiếu.
@@ -45,6 +45,8 @@ export default function ScheduleBoard({
   const [chosenCity, setChosenCity] = useState(""),
     [chosenCinema, setChosenCinema] = useState(""),
     [chosenDate, setChosenDate] = useState("");
+  // Ô chọn phim tìm trên server theo tên, không phụ thuộc danh sách đã tải sẵn.
+  const movieSearch = useMovieSearch(api, { enabled: moviePicker });
   const stepsRef = useHorizontalWheel();
   const datesRef = useHorizontalWheel();
   // Mở thẳng bước ngày khi đã có rạp chỉ định (từ trang Rạp chiếu).
@@ -55,9 +57,27 @@ export default function ScheduleBoard({
     () => bookableShowtimes(result.data, { cinemaId }),
     [result.data, cinemaId, tick],
   );
+  // Phim đã chọn có thể nằm ngoài trang phim đã tải: hỏi tên theo id.
+  const [fetchedTitle, setFetchedTitle] = useState("");
+  useEffect(() => {
+    setFetchedTitle("");
+    if (!movieId || movies.some((movie) => sameId(movie.movieId, movieId)))
+      return undefined;
+    let active = true;
+    const controller = new AbortController();
+    api
+      .movie(movieId, { signal: controller.signal })
+      .then((movie) => active && setFetchedTitle(movie.title || ""))
+      .catch(() => {});
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [api, movieId, movies]);
   const title =
     movieTitle ||
     movies.find((movie) => sameId(movie.movieId, movieId))?.title ||
+    fetchedTitle ||
     "";
   const cities = cityList(eligible, "cinemaCity");
   // Thành phố đã chọn mà không còn suất nào (ví dụ sau khi làm mới) thì bỏ chọn.
@@ -140,6 +160,15 @@ export default function ScheduleBoard({
     if (index >= 4 && !currentDate) return false;
     return true;
   };
+  // Giữ phim đang chọn trong danh sách gợi ý dù nó nằm ngoài kết quả tìm kiếm.
+  const pickerOptions = movieSearch.options.some((option) =>
+    sameId(option.id, movieId),
+  )
+    ? movieSearch.options
+    : [
+        ...movieSearch.options,
+        ...(movieId ? [{ id: movieId, label: title || `Phim #${movieId}` }] : []),
+      ];
   const dayCount = (value) =>
     eligible.filter((show) => show.cinemaCity === value).length;
   return (
@@ -172,11 +201,13 @@ export default function ScheduleBoard({
             <SearchSelect
               label="Chọn phim"
               placeholder="Tìm phim đang chiếu…"
-              emptyText="Không tìm thấy phim đang chiếu"
-              options={movieOptions(movies, movieId).map((movie) => ({
-                id: movie.id,
-                label: movie.title,
-              }))}
+              emptyText={
+                movieSearch.loading
+                  ? "Đang tìm phim…"
+                  : "Không tìm thấy phim đang chiếu"
+              }
+              options={pickerOptions}
+              onQueryChange={movieSearch.search}
               value={movieId}
               onChange={(id) => onMovieChange?.(id)}
             />

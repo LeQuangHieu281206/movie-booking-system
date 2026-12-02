@@ -149,6 +149,30 @@ export function Button({
     </button>
   );
 }
+// Nút "xem thêm" dùng chung cho danh sách phim, vé và rạp chiếu.
+export function LoadMore({
+  shown,
+  total,
+  onMore,
+  loading = false,
+  label = "Xem thêm",
+  ariaLabel,
+}) {
+  if (total <= 0 || shown >= total) return null;
+  return (
+    <div className="load-more">
+      <Button
+        onClick={onMore}
+        disabled={loading}
+        aria-label={ariaLabel || label}
+        aria-busy={loading || undefined}
+      >
+        {loading ? "Đang tải…" : label}
+        <Icon name="chevron" size={16} />
+      </Button>
+    </div>
+  );
+}
 export function Empty({ title = "Chưa có dữ liệu", children }) {
   return (
     <div className="empty">
@@ -185,6 +209,7 @@ export function SearchSelect({
   options = [],
   value,
   onChange,
+  onQueryChange,
   placeholder = "Tìm…",
   emptyText = "Không tìm thấy kết quả phù hợp",
 }) {
@@ -222,11 +247,15 @@ export function SearchSelect({
             setQuery("");
             setActive(-1);
             setOpen(true);
+            // Mở ô chọn mới hỏi server gợi ý, tránh tải sẵn cả danh sách.
+            onQueryChange?.("");
           }}
           onChange={(event) => {
             setQuery(event.target.value);
             setActive(-1);
             setOpen(true);
+            // Gợi ý có thể lấy từ server: báo từ khóa để nơi dùng tự tìm.
+            onQueryChange?.(event.target.value);
           }}
           onBlur={() => setOpen(false)}
           onKeyDown={(event) => {

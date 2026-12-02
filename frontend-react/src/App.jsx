@@ -47,17 +47,20 @@ function Workspace() {
     cinemaId: "",
     key: 0,
   });
+  // Chỉ lấy trang đầu của phim đang chiếu (đủ cho banner và ô chọn phim mặc
+  // định), không kéo toàn bộ danh sách phim về ngay khi mở trang.
   const catalog = useLoad(
     async (options) => {
-      const [movies, genres] = await Promise.all([
-        api.movies(options),
+      const [page, genres] = await Promise.all([
+        api.moviesPage({ status: "SHOWING", offset: 0, size: 8 }, options),
         api.genres(options),
       ]);
-      return { movies, genres };
+      return { movies: page.items, genres };
     },
     [api],
   );
-  const movies = catalog.data?.movies || [];
+  // Giữ nguyên tham chiếu giữa các lần render để effect của trang con không chạy lại.
+  const movies = useMemo(() => catalog.data?.movies || [], [catalog.data]);
   const isAdmin = hasAdminRole(user?.role);
   // Quản trị viên không đặt vé nên không có "Vé của tôi".
   const links = isAdmin
@@ -231,6 +234,7 @@ function Workspace() {
       <main id="main-content" key={route} className="page-enter" tabIndex={-1}>
         {route === "home" && (
           <Home
+            api={api}
             catalog={catalog}
             onMovie={setMovie}
             onNavigate={navigate}

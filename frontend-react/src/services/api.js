@@ -135,10 +135,52 @@ export function createLiveApi(request = createHttpClient()) {
     return result;
   };
   const id = (value) => encodeURIComponent(value);
+  // Một đoạn danh sách do server cắt theo offset/size: chỉ tải đúng phần sẽ hiện.
+  const paged = async (path, options) => {
+    const result = await request(path, options);
+    if (!result || !Array.isArray(result.items) || !Number.isFinite(Number(result.total))) {
+      console.error(`API ${path} trả dữ liệu phân trang không đúng`, result);
+      throw new Error(
+        "Dữ liệu tải về chưa đúng. Vui lòng thử lại hoặc tải lại trang.",
+      );
+    }
+    return {
+      items: result.items,
+      total: Number(result.total),
+      hasMore: Boolean(result.hasMore),
+      offset: Number(result.offset) || 0,
+    };
+  };
+  const pageQuery = (offset, size) =>
+    `offset=${Math.max(Number(offset) || 0, 0)}&size=${Math.max(Number(size) || 0, 1)}`;
   return {
     movies: (options) => list("/getMovies", options),
+    /** Một đoạn danh sách phim cho nút "xem thêm" (lọc ở server). */
+    moviesPage: (
+      { status, genreId, title, offset = 0, size = 12 } = {},
+      options,
+    ) => {
+      const params = [
+        status ? `status=${id(status)}` : "",
+        genreId ? `genreIds=${id(genreId)}` : "",
+        title ? `title=${id(title)}` : "",
+        pageQuery(offset, size),
+      ].filter(Boolean);
+      return paged(`/getMovies?${params.join("&")}`, options);
+    },
+    movie: (movieId, options) =>
+      request(`/getMovieById?id=${id(movieId)}`, options),
     genres: (options) => list("/getGenres", options),
     cinemas: (options) => list("/getCinemas", options),
+    cities: (options) => list("/getCities", options),
+    /** Một đoạn danh sách rạp cho nút "xem thêm" (lọc thành phố ở server). */
+    cinemasPage: ({ city, offset = 0, size = 12 } = {}, options) => {
+      const params = [
+        city ? `city=${id(city)}` : "",
+        pageQuery(offset, size),
+      ].filter(Boolean);
+      return paged(`/getCinemas?${params.join("&")}`, options);
+    },
     showtimes: (movieId, options) =>
       list(`/getShowtimes${movieId ? `?movieId=${id(movieId)}` : ""}`, options),
     showtime: (showtimeId, options) =>
@@ -158,6 +200,12 @@ export function createLiveApi(request = createHttpClient()) {
       request("/users/me/password", { method: "PUT", body }),
     bookings: (userId, options) =>
       list(`/getBookingsByUserId?userId=${id(userId)}`, options),
+    /** Một đoạn vé của chính mình cho nút "xem thêm". */
+    bookingsPage: (userId, { offset = 0, size = 12 } = {}, options) =>
+      paged(
+        `/getBookingsByUserId?userId=${id(userId)}&${pageQuery(offset, size)}`,
+        options,
+      ),
     booking: (bookingId, options) =>
       request(`/getBookingById?id=${id(bookingId)}`, options),
     // userId và tổng tiền do booking-service tự tính từ JWT và giá suất chiếu.

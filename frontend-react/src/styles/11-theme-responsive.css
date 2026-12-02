@@ -126,3 +126,13 @@
   --spark-color: #ffd84d;
   color-scheme: dark;
 }
+
+@media (max-width: 640px) {
+  .load-more {
+    margin-top: 26px;
+  }
+  .load-more .button {
+    width: 100%;
+    min-width: 0;
+  }
+}
