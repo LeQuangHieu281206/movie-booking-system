@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * Cấu hình cổng SePay: tài khoản nhận tiền dựng URL VietQR và API key xác thực webhook.
  * Không hard-code trong service để đổi tài khoản/ngân hàng/key chỉ cần sửa cấu hình.
  *
- * @param bankName      mã ngân hàng cho qr.sepay.vn (ví dụ MBBank)
+ * @param bankName      mã ngân hàng cho qr.sepay.vn (ví dụ Vietcombank)
  * @param accountNumber số tài khoản nhận tiền
  * @param webhookApiKey key SePay gửi kèm webhook; rỗng = chế độ dev, chấp nhận mọi nguồn
  * @param accountName   tên chủ tài khoản hiển thị khi khách chuyển khoản thủ công
@@ -30,7 +30,7 @@ public record SepayProperties(
         }
         webhookApiKey = webhookApiKey == null ? "" : webhookApiKey.trim();
         accountName = accountName == null || accountName.isBlank()
-                ? "CINEROOM CINEMA"
+                ? "VI TIEN THANH"
                 : accountName.trim();
         bookingPrefix = bookingPrefix == null || bookingPrefix.isBlank()
                 ? "DH"

@@ -57,9 +57,9 @@ class PaymentServiceTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(sepayProperties.accountNumber()).thenReturn("1234567890");
-        lenient().when(sepayProperties.bankName()).thenReturn("MBBank");
-        lenient().when(sepayProperties.accountName()).thenReturn("CINEROOM CINEMA");
+        lenient().when(sepayProperties.accountNumber()).thenReturn("9938668675");
+        lenient().when(sepayProperties.bankName()).thenReturn("Vietcombank");
+        lenient().when(sepayProperties.accountName()).thenReturn("VI TIEN THANH");
         lenient().when(sepayProperties.bookingPrefix()).thenReturn("DH");
         lenient().when(paymentRepository.save(any(Payment.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -91,7 +91,11 @@ class PaymentServiceTest {
 
         String qrUrl = service.createSePayPayment(1L, 7L);
 
-        assertThat(qrUrl).contains("amount=100000").contains("des=DH1");
+        assertThat(qrUrl)
+                .contains("acc=9938668675")
+                .contains("bank=Vietcombank")
+                .contains("amount=100000")
+                .contains("des=DH1");
         verify(paymentRepository).upsertPendingPayment(eq(1L), any(), eq("DH1"), anyString());
         verifyNoInteractions(rabbitTemplate);
     }

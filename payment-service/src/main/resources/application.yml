@@ -40,7 +40,7 @@ app:
     reconcile-initial-delay-ms: 30000
   sepay:
     webhook-api-key: ${SEPAY_WEBHOOK_API_KEY:}
-    bank-name: ${SEPAY_BANK_NAME:MBBank}
-    account-number: ${SEPAY_ACCOUNT_NUMBER:1234567890}
-    account-name: ${SEPAY_ACCOUNT_NAME:CINEROOM CINEMA}
+    bank-name: ${SEPAY_BANK_NAME:Vietcombank}
+    account-number: ${SEPAY_ACCOUNT_NUMBER:9938668675}
+    account-name: ${SEPAY_ACCOUNT_NAME:VI TIEN THANH}
     booking-prefix: ${SEPAY_BOOKING_PREFIX:DH}
