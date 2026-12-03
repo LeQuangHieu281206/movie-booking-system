@@ -161,9 +161,15 @@ Các biến dưới đây nằm trong `x-common-env` của `docker-compose.yml`,
 | `SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE` | `1` | không mở sẵn 10 connection tới Supabase (remote) lúc khởi động |
 | `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE` | `5` | đủ cho dev, giảm tải pooler |
 | `SPRING_JPA_PROPERTIES_HIBERNATE_TEMP_USE_JDBC_METADATA_DEFAULTS` | `false` | bỏ 1 round-trip lấy JDBC metadata; an toàn vì mỗi service đã khai báo `hibernate.dialect` |
+| `SPRING_JPA_HIBERNATE_DDL_AUTO` | `none` | bỏ bước validate schema lúc boot (-1,65s/service); lỗi mapping chỉ lộ khi query |
+| `SPRING_DATA_JPA_REPOSITORIES_BOOTSTRAP_MODE` | `lazy` | khởi tạo repository theo nhu cầu (-1,59s/service); request đầu chậm thêm ~0,2-0,5s |
 
-Production nên bỏ `TieredStopAtLevel=1` và `SerialGC` (chỉ nhanh lúc boot, chậm lúc chạy) —
-đặt `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75` trong `.env`.
+Đo trên user-service (một mình, máy này): 16,0s → 13,7s (JVM flags) → 12,35s (Hikari) →
+**9,11s** (thêm 2 biến JPA). Chạy 4 service cùng lúc trong compose: ~10,9s/service.
+
+Production nên bỏ `TieredStopAtLevel=1` và `SerialGC` (chỉ nhanh lúc boot, chậm lúc chạy),
+và đặt lại `SPRING_JPA_HIBERNATE_DDL_AUTO=validate` (bắt lỗi mapping ngay khi boot) cùng
+`SPRING_DATA_JPA_REPOSITORIES_BOOTSTRAP_MODE=default` trong `.env`: `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75`.
 
 ### Email xác nhận vé
 

@@ -35,6 +35,14 @@ x-common-env: &common-env
   # Dialect đã khai báo tường minh trong application.properties của từng service, nên bỏ
   # vòng lấy JDBC metadata (thêm 1 round-trip tới DB xa) khi Hibernate khởi động.
   SPRING_JPA_PROPERTIES_HIBERNATE_TEMP_USE_JDBC_METADATA_DEFAULTS: "false"
+  # Bỏ bước validate schema lúc boot (đo được -1,65s/service). Đánh đổi: lỗi mapping
+  # entity <-> bảng chỉ lộ khi query, nên production phải override
+  # SPRING_JPA_HIBERNATE_DDL_AUTO=validate trong .env.
+  SPRING_JPA_HIBERNATE_DDL_AUTO: ${SPRING_JPA_HIBERNATE_DDL_AUTO:-none}
+  # Khởi tạo repository theo nhu cầu thay vì hết lúc boot (đo được -1,59s/service).
+  # Request đầu tiên chậm thêm ~0,2-0,5s. Không service nào dùng repository trong
+  # @PostConstruct/CommandLineRunner nên không có rủi ro thứ tự khởi tạo.
+  SPRING_DATA_JPA_REPOSITORIES_BOOTSTRAP_MODE: ${SPRING_DATA_JPA_REPOSITORIES_BOOTSTRAP_MODE:-lazy}
 
 x-backend: &backend
   image: movie-booking-backend:latest
