@@ -1,3 +1,7 @@
+/*
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ */
 package com.ttcsn.user.service.impl;
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -19,6 +23,7 @@ import com.ttcsn.user.exception.InvalidTokenException;
 import com.ttcsn.user.repository.UserRepository;
 import com.ttcsn.user.security.JwtService;
 import com.ttcsn.user.service.AuthService;
+
 import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

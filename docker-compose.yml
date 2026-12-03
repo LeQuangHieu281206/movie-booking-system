@@ -4,8 +4,6 @@ name: ttcsn-movie_system
 # Chạy toàn bộ:  docker compose up -d --build
 # Xem log:       docker compose logs -f <service>
 # Dừng:          docker compose down
-# Không cần script .sh: compose tự đọc .env ở thư mục này để lấy JWT_SECRET,
-# INTERNAL_TOKEN, SEPAY_WEBHOOK_API_KEY, GOOGLE_CLIENT_ID.
 # Database là Supabase dùng chung (xem application.yml của từng service).
 
 x-common-env: &common-env
@@ -39,6 +37,7 @@ x-backend: &backend
 
 services:
   rabbitmq:
+    container_name: rabbitmq
     image: rabbitmq:3.13-management
     ports:
       - "5672:5672"    # AMQP
@@ -50,6 +49,7 @@ services:
       retries: 10
 
   eureka-server:
+    container_name: eureka-server
     <<: *backend
     command: ["/app/eureka-server.jar"]
     ports:
@@ -62,6 +62,7 @@ services:
       retries: 20
 
   venue-service:
+    container_name: venue-service
     <<: *backend
     command: ["/app/venue-service.jar"]
     environment:
@@ -72,6 +73,7 @@ services:
         condition: service_healthy
 
   user-service:
+    container_name: user-service
     <<: *backend
     command: ["/app/user-service.jar"]
     environment:
@@ -82,6 +84,7 @@ services:
         condition: service_healthy
 
   movie-service:
+    container_name: movie-service
     <<: *backend
     command: ["/app/movie-service.jar"]
     environment:
@@ -92,6 +95,7 @@ services:
         condition: service_healthy
 
   booking-service:
+    container_name: booking-service
     <<: *backend
     command: ["/app/booking-service.jar"]
     depends_on:
@@ -111,6 +115,7 @@ services:
       EUREKA_HOSTNAME: booking-service
 
   payment-service:
+    container_name: payment-service
     <<: *backend
     command: ["/app/payment-service.jar"]
     depends_on:
@@ -126,6 +131,7 @@ services:
       EUREKA_HOSTNAME: payment-service
 
   notification-service:
+    container_name: notification-service
     <<: *backend
     command: ["/app/notification-service.jar"]
     depends_on:
@@ -151,6 +157,7 @@ services:
       MAIL_SUPPORT_CONTACT: ${MAIL_SUPPORT_CONTACT:-}
 
   api-gateway:
+    container_name: api-gateway
     <<: *backend
     command: ["/app/api-gateway.jar"]
     environment:
@@ -173,6 +180,7 @@ services:
         condition: service_started
 
   frontend:
+    container_name: frontend
     image: movie-booking-frontend:latest
     build:
       context: ./frontend-react

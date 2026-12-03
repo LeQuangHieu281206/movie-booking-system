@@ -54,3 +54,18 @@ services:
     depends_on:
       frontend:
         condition: service_started
+
+  # Không có domain? Dùng quick tunnel: Cloudflare cấp một URL
+  # https://<tên-ngẫu-nhiên>.trycloudflare.com, KHÔNG cần token, KHÔNG cần domain.
+  # Đổi mỗi lần container restart và không dùng được cho Google OAuth (origin đổi).
+  # Bật:  docker compose --profile quick up -d cloudflared-quick
+  # Lấy URL: docker logs cineroom-quick 2>&1 | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com'
+  cloudflared-quick:
+    image: cloudflare/cloudflared:latest
+    container_name: cineroom-quick
+    profiles: ["quick"]
+    command: tunnel --no-autoupdate --url http://frontend:80
+    restart: unless-stopped
+    depends_on:
+      frontend:
+        condition: service_started

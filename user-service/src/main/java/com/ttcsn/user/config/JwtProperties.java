@@ -1,18 +1,23 @@
+/*
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ */
 package com.ttcsn.user.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
-
 /**
- * Cấu hình JWT thuộc về user-service.
  *
+ * @author quanghieu
+ */
+/**
+ * Cấu hình JWT:
  * Map các key trong application.properties:
  *   jwt.secret                ← biến môi trường JWT_SECRET (bắt buộc, >= 32 ký tự)
  *   jwt.access-expiration-ms  ← mặc định 7200000  (2 giờ)
  *   jwt.refresh-expiration-ms ← mặc định 604800000 (7 ngày)
  *   jwt.issuer                ← mặc định mtbs-user-service
  *
- * Fail-fast lúc khởi động: secret rỗng hoặc ngắn hơn 32 ký tự → dừng ngay
- * với thông báo rõ ràng (xem {@link #afterPropertiesSet()}).
+ * Fail-fast lúc khởi động: secret rỗng hoặc ngắn hơn 32 ký tự → dừng
  */
 @ConfigurationProperties(prefix = "jwt")
 public record JwtProperties(

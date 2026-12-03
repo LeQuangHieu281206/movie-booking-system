@@ -1,9 +1,14 @@
+/*
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ */
 package com.ttcsn.user.security.impl;
 
 import com.ttcsn.user.config.JwtProperties;
 import com.ttcsn.user.entity.User;
 import com.ttcsn.user.exception.InvalidTokenException;
 import com.ttcsn.user.security.JwtService;
+
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.JwtException;

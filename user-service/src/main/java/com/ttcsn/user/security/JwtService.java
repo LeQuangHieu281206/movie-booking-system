@@ -1,3 +1,7 @@
+/*
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ */
 package com.ttcsn.user.security;
 
 import com.ttcsn.user.entity.User;
@@ -23,6 +27,8 @@ import io.jsonwebtoken.Claims;
  *
  * Mọi hàm ném {@link com.ttcsn.user.exception.InvalidTokenException} (→ 401)
  * khi token sai chữ ký, hết hạn, sai cấu trúc hoặc sai type — không tiết lộ nguyên nhân.
+ *
+ * @author quanghieu
  */
 public interface JwtService {
 

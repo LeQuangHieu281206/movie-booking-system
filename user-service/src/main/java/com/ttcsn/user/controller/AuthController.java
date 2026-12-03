@@ -1,3 +1,7 @@
+/*
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ */
 package com.ttcsn.user.controller;
 
 import com.ttcsn.user.dto.request.GoogleLoginRequest;
@@ -7,6 +11,7 @@ import com.ttcsn.user.dto.request.RegisterRequest;
 import com.ttcsn.user.dto.response.AuthResponse;
 import com.ttcsn.user.dto.response.UserSummary;
 import com.ttcsn.user.service.AuthService;
+
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -35,7 +40,7 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.CREATED).body(user);
     }
 
-    /** Đăng nhập: sai thông tin -> 401 với thông báo chung; đúng -> 200 + AuthResponse (access + refresh token). */
+    /** Đăng nhập: sai thông tin -> 401; đúng -> 200 + AuthResponse (access + refresh token). */
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(authService.login(request));

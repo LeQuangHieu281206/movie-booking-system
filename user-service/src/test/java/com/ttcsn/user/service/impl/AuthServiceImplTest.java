@@ -1,3 +1,7 @@
+/*
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ */
 package com.ttcsn.user.service.impl;
 
 import com.ttcsn.user.config.JwtProperties;
@@ -9,6 +13,7 @@ import com.ttcsn.user.exception.InvalidTokenException;
 import com.ttcsn.user.repository.UserRepository;
 import com.ttcsn.user.security.JwtService;
 import com.ttcsn.user.security.impl.JwtServiceImpl;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,7 +34,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
+/**
+ *
+ * @author quanghieu
+ */
 /**
  * Unit test cho luồng đăng nhập bằng Google OAuth2 ID Token trong AuthServiceImpl.
  */

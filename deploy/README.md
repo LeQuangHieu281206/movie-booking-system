@@ -16,6 +16,32 @@ hostname duy nhất**. Frontend và API cùng origin nên không phải lo CORS.
 
 ## 0. Chuẩn bị
 
+**Cách C — chưa có domain: quick tunnel (0 đồng, 1 phút)**
+
+Cloudflare cấp một URL `https://<tên-ngẫu-nhiên>.trycloudflare.com` trỏ thẳng vào hệ thống,
+không cần domain, không cần token:
+
+```bash
+docker compose --env-file deploy/.env -f deploy/docker-compose.prod.yml --profile quick up -d cloudflared-quick
+docker logs cineroom-quick 2>&1 | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | head -1
+```
+
+Đợi khoảng 30–60 giây sau khi lấy URL thì DNS mới có hiệu lực. Đặt trong `deploy/.env`:
+
+```
+CORS_ALLOWED_ORIGINS=http://localhost:*,https://*.trycloudflare.com
+```
+
+Hạn chế phải biết:
+- URL **đổi mỗi lần container restart** → không dùng được cho Google OAuth (origin cố định),
+  và mỗi lần đổi phải khai báo lại webhook SePay.
+- Cloudflare có thể ngắt quick tunnel bất kỳ lúc nào; đây là kênh để demo, không phải production.
+- Tunnel có token (`cloudflared`) và quick tunnel (`cloudflared-quick`) chạy song song được.
+
+**Lưu ý chung:** mọi biến trong `x-common-env` của `docker-compose.yml` được chia sẻ cho cả
+10 container, nên sửa `CORS_ALLOWED_ORIGINS` hay `JWT_SECRET` sẽ khiến compose **recreate toàn
+bộ stack** và hệ thống mất khoảng 60–90 giây để các service đăng ký lại với Eureka.
+
 - Docker Engine/Desktop đang chạy (`docker info` không lỗi).
 - Một domain đã trỏ DNS về Cloudflare (dùng bản free là đủ).
 - Tài khoản Cloudflare đã bật **Zero Trust** (lần đầu vào sẽ được yêu cầu chọn team name, free).
