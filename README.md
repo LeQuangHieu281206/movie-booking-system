@@ -101,9 +101,69 @@ docker compose up -d --build
 
 - Lần đầu build khoảng 3–6 phút (Maven + npm trong Docker), các lần sau dùng cache.
 - Mở http://localhost:5173 để dùng hệ thống.
-- Gateway: http://localhost:8080 · RabbitMQ UI: http://localhost:15672 (guest/guest).
+- Gateway: http://localhost:9080 · RabbitMQ UI: http://localhost:15673 (guest/guest) · Eureka: http://localhost:9761.
+- Cổng host đặt lệch khỏi project cũ (`ptpmhdv-nhom8-movie_system` đang giữ 8080/8761/5672/15672) để **hai project chạy song song được**. Đổi lại khi cần bằng biến trong `.env`:
+
+```bash
+GATEWAY_PORT=8080          # mặc định 9080
+EUREKA_PORT=8761           # mặc định 9761
+RABBITMQ_AMQP_PORT=5672    # mặc định 5673
+RABBITMQ_UI_PORT=15672     # mặc định 15673
+FRONTEND_PORT=5173         # mặc định 5173 (không trùng)
+```
+
+- Bên trong Docker, các service vẫn nói chuyện qua cổng gốc (gateway `:8080`, eureka `:8761`), các biến trên chỉ đổi cổng publish ra máy host.
+
+### Chạy song song với project cũ (`ptpmhdv-nhom8-movie_system`)
+
+Cổng host đã tách đôi nên **cả hai stack bật cùng lúc được**:
+
+| Thứ | Project cũ `ptpmhdv` | Project này `ttcsn` |
+| --- | --- | --- |
+| Frontend | — | **5173** |
+| API Gateway | 8080 | **9080** |
+| Eureka | 8761 | **9761** |
+| user-service | 8081 | không publish |
+| booking-service | 8082 | không publish |
+| movie-service | 8083 / 8093 (2 instance) | không publish |
+| payment-service | 8084 | không publish |
+| auth-service | 8085 | không publish |
+| RabbitMQ AMQP / UI | 5672 / 15672 | **5673 / 15673** |
+| Redis | 6379 | không dùng |
+
+Mặc định của compose dựa vào biến trong `.env`, nên cần dùng cổng 8080 cho project này thì set `GATEWAY_PORT=8080` (và tắt stack cũ trước).
 - Lệnh hữu ích: `docker compose logs -f api-gateway` (xem log) · `docker compose stop` (dừng giữ container) · `docker compose down` (dừng + xoá container, thêm `-v` để xoá dữ liệu RabbitMQ).
 - Muốn đổi `JWT_SECRET`/`INTERNAL_TOKEN` (production): tạo file `.env` cạnh `docker-compose.yml` rồi `docker compose up -d` lại — gateway và user-service phải dùng cùng `JWT_SECRET`. Muốn dùng DB khác Supabase, thêm `SPRING_DATASOURCE_URL/USERNAME/PASSWORD` vào `.env`.
+
+### Build lại nhanh, không build lại khi không cần
+
+Image backend dùng một Dockerfile chung cho cả 8 service (~180 MB thay vì ~614 MB trước đây):
+jar được bung ra, thư viện trùng nội dung chỉ giữ **một bản** trong `/app/store`, mỗi service
+vẫn có `/app/<service>/lib/*` là symlink tới store đó (nên classpath từng service không bị lẫn
+thư viện của service khác). Maven dùng BuildKit cache `~/.m2` và layer `pom.xml` riêng, nên:
+
+| Việc làm | Thời gian | Ghi chú |
+| --- | --- | --- |
+| Sửa 1 file `.java` rồi `docker compose up -d --build` | ~10 giây | chỉ layer `mvn package` + bung jar chạy lại |
+| Build sạch (`--no-cache`) | 3–6 phút | tải lại toàn bộ dependency |
+| Không sửa code, chỉ cần chạy lại | `docker compose start` / `docker compose restart <service>` | không build, không tạo lại container |
+| Đã có image, chỉ tạo lại container | `docker compose up -d --no-build` | bỏ qua bước build (compose mặc định **có** build) |
+
+Đừng dùng `docker compose up -d --build` theo thói quen: `--build` kiểm tra lại image mỗi lần.
+
+### Tinh chỉnh mặc định cho máy dev
+
+Các biến dưới đây nằm trong `x-common-env` của `docker-compose.yml`, override được qua `.env`:
+
+| Biến | Mặc định | Tác dụng |
+| --- | --- | --- |
+| `JAVA_TOOL_OPTIONS` | `-XX:MaxRAMPercentage=60 -XX:TieredStopAtLevel=1 -XX:+UseSerialGC -Xshare:auto` | boot nhanh hơn ~15% (C1 thay vì C2, GC tuần tự cho heap nhỏ) |
+| `SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE` | `1` | không mở sẵn 10 connection tới Supabase (remote) lúc khởi động |
+| `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE` | `5` | đủ cho dev, giảm tải pooler |
+| `SPRING_JPA_PROPERTIES_HIBERNATE_TEMP_USE_JDBC_METADATA_DEFAULTS` | `false` | bỏ 1 round-trip lấy JDBC metadata; an toàn vì mỗi service đã khai báo `hibernate.dialect` |
+
+Production nên bỏ `TieredStopAtLevel=1` và `SerialGC` (chỉ nhanh lúc boot, chậm lúc chạy) —
+đặt `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75` trong `.env`.
 
 ### Email xác nhận vé
 
@@ -157,7 +217,7 @@ mvn -pl movie-service spring-boot:run         # chạy service cần debug, lặ
 cd frontend-react && npm install && npm run dev
 ```
 
-Đợi ~45 giây rồi mở http://localhost:5173. Nếu gateway không ở cổng 8080, tạo `frontend-react/.env.local` với `BACKEND_URL=http://localhost:<cổng>`.
+Đợi ~45 giây rồi mở http://localhost:5173. Nếu gateway không ở cổng 9080, tạo `frontend-react/.env.local` với `BACKEND_URL=http://localhost:<cổng>`.
 
 Chạy thành công khi: trang hiển thị phim đang chiếu (có poster), bấm vào phim thấy lịch chiếu, chọn suất thấy sơ đồ ghế.
 
