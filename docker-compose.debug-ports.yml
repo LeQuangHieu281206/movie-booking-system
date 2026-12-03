@@ -1,0 +1,28 @@
+# OPT-IN — chỉ dùng khi cần gọi thẳng từng service từ máy host (Postman, debug).
+#
+# File này KHÔNG tự nạp: compose chỉ đọc docker-compose.yml + docker-compose.override.yml.
+# Bật bằng:
+#   docker compose -f docker-compose.yml -f docker-compose.debug-ports.yml up -d --no-build
+#
+# Cổng host đặt trong dải 1808x để không đụng project cũ (ptpmhdv giữ 8080-8085, 8093).
+# Stack bình thường KHÔNG publish các cổng này: mọi request đi qua api-gateway (9080),
+# các service nói chuyện với nhau bằng DNS nội bộ Docker (user-service:8084, ...).
+services:
+  venue-service:
+    ports:
+      - "${VENUE_PORT:-18083}:8083"
+  user-service:
+    ports:
+      - "${USER_PORT:-18084}:8084"
+  movie-service:
+    ports:
+      - "${MOVIE_PORT:-18081}:8081"
+  booking-service:
+    ports:
+      - "${BOOKING_PORT:-18082}:8082"
+  payment-service:
+    ports:
+      - "${PAYMENT_PORT:-18086}:8086"
+  notification-service:
+    ports:
+      - "${NOTIFICATION_PORT:-18087}:8087"

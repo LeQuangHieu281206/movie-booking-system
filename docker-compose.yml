@@ -48,8 +48,9 @@ services:
     container_name: ttcsn-rabbitmq
     image: rabbitmq:3.13-management
     ports:
-      - "5672:5672"    # AMQP
-      - "15672:15672"  # Management UI (guest/guest)
+      # Cổng host đặt lệch khỏi stack cũ (ptpmhdv dùng 5672/15672) để chạy song song.
+      - "${RABBITMQ_AMQP_PORT:-5673}:5672"    # AMQP
+      - "${RABBITMQ_UI_PORT:-15673}:15672"    # Management UI (guest/guest)
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
@@ -61,7 +62,7 @@ services:
     <<: *backend
     command: ["-cp", "/app/eureka-server:/app/eureka-server/lib/*", "com.ttcsn.eureka.EurekaServerApplication"]
     ports:
-      - "8761:8761"    # dashboard + registry API
+      - "${EUREKA_PORT:-9761}:8761"    # dashboard + registry API (host 9761 vì stack cũ đã dùng 8761)
     healthcheck:
       # Image JRE alpine có busybox wget; dashboard trả 200 khi registry sẵn sàng.
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8761/"]
@@ -172,7 +173,7 @@ services:
       <<: *common-env
       EUREKA_HOSTNAME: api-gateway
     ports:
-      - "8080:8080"
+      - "${GATEWAY_PORT:-9080}:8080"   # host 9080: stack cũ (ptpmhdv) đang giữ 8080
     depends_on:
       eureka-server:
         condition: service_healthy
@@ -193,7 +194,7 @@ services:
     build:
       context: ./frontend-react
     ports:
-      - "5173:80"
+      - "${FRONTEND_PORT:-5173}:80"    # 5173 không đụng stack cũ
     depends_on:
       api-gateway:
         condition: service_started
