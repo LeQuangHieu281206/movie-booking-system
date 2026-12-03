@@ -6,5 +6,9 @@ logs
 .env
 .env.*
 !.env.example
-frontend-react/node_modules
-frontend-react/dist
+frontend-react
+graphify-out
+docs
+deploy
+*.md
+AGENTS.md

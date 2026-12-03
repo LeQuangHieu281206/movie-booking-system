@@ -27,6 +27,7 @@ x-common-env: &common-env
   CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:*}
   # Giới hạn heap cho JVM để 8 service nằm gọn trong RAM của máy nhỏ.
   JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=60}
+  SPRING_JPA_PROPERTIES_HIBERNATE_TEMP_USE_JDBC_METADATA_DEFAULTS: "false"
 
 x-backend: &backend
   image: movie-booking-backend:latest
@@ -37,7 +38,7 @@ x-backend: &backend
 
 services:
   rabbitmq:
-    container_name: rabbitmq
+    container_name: ttcsn-rabbitmq
     image: rabbitmq:3.13-management
     ports:
       - "5672:5672"    # AMQP
@@ -49,9 +50,9 @@ services:
       retries: 10
 
   eureka-server:
-    container_name: eureka-server
+    container_name: ttcsn-eureka-server
     <<: *backend
-    command: ["/app/eureka-server.jar"]
+    command: ["-cp", "/app/eureka-server:/app/eureka-server/lib/*", "com.ttcsn.eureka.EurekaServerApplication"]
     ports:
       - "8761:8761"    # dashboard + registry API
     healthcheck:
@@ -62,9 +63,9 @@ services:
       retries: 20
 
   venue-service:
-    container_name: venue-service
+    container_name: ttcsn-venue-service
     <<: *backend
-    command: ["/app/venue-service.jar"]
+    command: ["-cp", "/app/venue-service:/app/venue-service/lib/*", "com.ttcsn.venue.VenueServiceApplication"]
     environment:
       <<: *common-env
       EUREKA_HOSTNAME: venue-service
@@ -73,9 +74,9 @@ services:
         condition: service_healthy
 
   user-service:
-    container_name: user-service
+    container_name: ttcsn-user-service
     <<: *backend
-    command: ["/app/user-service.jar"]
+    command: ["-cp", "/app/user-service:/app/user-service/lib/*", "com.ttcsn.user.UserServiceApplication"]
     environment:
       <<: *common-env
       EUREKA_HOSTNAME: user-service
@@ -84,9 +85,9 @@ services:
         condition: service_healthy
 
   movie-service:
-    container_name: movie-service
+    container_name: ttcsn-movie-service
     <<: *backend
-    command: ["/app/movie-service.jar"]
+    command: ["-cp", "/app/movie-service:/app/movie-service/lib/*", "com.ttcsn.movie.MovieServiceApplication"]
     environment:
       <<: *common-env
       EUREKA_HOSTNAME: movie-service
@@ -95,9 +96,9 @@ services:
         condition: service_healthy
 
   booking-service:
-    container_name: booking-service
+    container_name: ttcsn-booking-service
     <<: *backend
-    command: ["/app/booking-service.jar"]
+    command: ["-cp", "/app/booking-service:/app/booking-service/lib/*", "com.ttcsn.booking.BookingServiceApplication"]
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -115,9 +116,9 @@ services:
       EUREKA_HOSTNAME: booking-service
 
   payment-service:
-    container_name: payment-service
+    container_name: ttcsn-payment-service
     <<: *backend
-    command: ["/app/payment-service.jar"]
+    command: ["-cp", "/app/payment-service:/app/payment-service/lib/*", "com.ttcsn.payment.PaymentServiceApplication"]
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -131,9 +132,9 @@ services:
       EUREKA_HOSTNAME: payment-service
 
   notification-service:
-    container_name: notification-service
+    container_name: ttcsn-notification-service
     <<: *backend
-    command: ["/app/notification-service.jar"]
+    command: ["-cp", "/app/notification-service:/app/notification-service/lib/*", "com.ttcsn.notification.NotificationServiceApplication"]
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -157,9 +158,9 @@ services:
       MAIL_SUPPORT_CONTACT: ${MAIL_SUPPORT_CONTACT:-}
 
   api-gateway:
-    container_name: api-gateway
+    container_name: ttcsn-api-gateway
     <<: *backend
-    command: ["/app/api-gateway.jar"]
+    command: ["-cp", "/app/api-gateway:/app/api-gateway/lib/*", "com.ttcsn.gateway.ApiGatewayApplication"]
     environment:
       <<: *common-env
       EUREKA_HOSTNAME: api-gateway
@@ -180,7 +181,7 @@ services:
         condition: service_started
 
   frontend:
-    container_name: frontend
+    container_name: ttcsn-frontend
     image: movie-booking-frontend:latest
     build:
       context: ./frontend-react
