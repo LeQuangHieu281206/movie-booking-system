@@ -3,6 +3,10 @@ import { createApi, createHttpClient } from "./services/api.js";
 import { createAuthService } from "./services/auth.js";
 import { useLoad } from "./lib/useLoad.js";
 import { isAdmin as hasAdminRole } from "./lib/domain.js";
+import {
+  profileNavigationTarget,
+  resolveBookingMovie,
+} from "./lib/catalog.js";
 import { ErrorBox, Icon } from "./components/UI.jsx";
 import { Home, MovieDetail } from "./pages/Catalog.jsx";
 import { Cinemas, Showtimes } from "./pages/Venues.jsx";
@@ -37,6 +41,7 @@ function Workspace() {
   const auth = useMemo(() => createAuthService(createHttpClient()), []);
   const [route, setRoute] = useState(readRoute),
     [movie, setMovie] = useState(null),
+    [bookingMovie, setBookingMovie] = useState(null),
     [showtime, setShowtime] = useState(null);
   const [user, setUser] = useState(() => auth.restore()?.user || null),
     [userError, setUserError] = useState(""),
@@ -62,6 +67,7 @@ function Workspace() {
   // Giữ nguyên tham chiếu giữa các lần render để effect của trang con không chạy lại.
   const movies = useMemo(() => catalog.data?.movies || [], [catalog.data]);
   const isAdmin = hasAdminRole(user?.role);
+  const profileTarget = profileNavigationTarget(user);
   // Quản trị viên không đặt vé nên không có "Vé của tôi".
   const links = isAdmin
     ? [...nav.filter(([key]) => key !== "tickets"), adminLink]
@@ -128,16 +134,19 @@ function Workspace() {
     setSchedule((value) => ({ movieId, cinemaId, key: value.key + 1 }));
     navigate("showtimes");
   }
-  function selectShowtime(show) {
+  function selectShowtime(show, chosenMovie = null) {
+    setBookingMovie(chosenMovie || movie);
     setMovie(null);
     setShowtime(show);
   }
   function closeBooking() {
     setShowtime(null);
+    setBookingMovie(null);
     setRevision((value) => value + 1);
   }
   function goLogin() {
     setShowtime(null);
+    setBookingMovie(null);
     navigate("auth");
   }
   return (
@@ -198,8 +207,8 @@ function Workspace() {
               <>
                 <button
                   className="profile-button"
-                  aria-label={`Vé của ${user.fullName}`}
-                  onClick={() => navigate("tickets")}
+                  aria-label={profileTarget.label}
+                  onClick={() => navigate(profileTarget.route)}
                 >
                   <Icon name="user" size={18} />
                   <span>{user.fullName.split(" ").at(-1)}</span>
@@ -311,7 +320,11 @@ function Workspace() {
           key={showtime.showtimeId}
           api={api}
           showtimeId={showtime.showtimeId}
-          movie={movies.find((movie) => movie.movieId === showtime.movieId)}
+          movie={resolveBookingMovie({
+            selectedMovie: bookingMovie,
+            movies,
+            showtime,
+          })}
           user={user}
           onLogin={goLogin}
           onClose={closeBooking}

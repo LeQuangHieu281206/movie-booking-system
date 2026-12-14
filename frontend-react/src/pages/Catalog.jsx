@@ -21,6 +21,11 @@ import { MovieGridSkeleton } from "../components/Skeleton.jsx";
 import Select from "../components/Select.jsx";
 import ScheduleBoard from "../components/ScheduleBoard.jsx";
 import { DiscoverButton } from "../components/block/discover-button.jsx";
+import {
+  catalogEmptyState,
+  catalogResultLabel,
+  hasActiveCatalogFilters,
+} from "../lib/catalog.js";
 
 export function MovieGrid({ movies, onMovie }) {
   return (
@@ -84,15 +89,17 @@ export function Catalog({ api, genres = [], onMovie, home = false }) {
     { firstSize: MOVIE_FIRST_PAGE, nextSize: MOVIE_PAGE_SIZE },
   );
   const movies = list.items;
-  let emptyTitle = "Hiện chưa có phim đang chiếu";
-  let emptyHint = "Các suất chiếu mới sẽ được cập nhật sớm.";
-  if (search || genre) {
-    emptyTitle = "Không tìm thấy phim phù hợp";
-    emptyHint = "Thử đổi từ khóa hoặc chọn thể loại khác.";
-  } else if (status === "UPCOMING") {
-    emptyTitle = "Hiện chưa có phim sắp chiếu";
-    emptyHint = "Phim mới sẽ xuất hiện ở đây ngay khi có lịch khởi chiếu.";
+  const hasFilters = hasActiveCatalogFilters({ query, genre });
+  function resetFilters() {
+    setQuery("");
+    setGenre("");
   }
+  const emptyState = catalogEmptyState({ status, search, genre });
+  const resultLabel = catalogResultLabel({
+    loading: list.loading,
+    error: list.error,
+    total: list.total,
+  });
   return (
     <section
       className={`catalog section ${home ? "" : "page-section"}`}
@@ -126,6 +133,16 @@ export function Catalog({ api, genres = [], onMovie, home = false }) {
             placeholder="Tìm bộ phim bạn yêu thích…"
             aria-label="Tìm phim"
           />
+          {query && (
+            <button
+              type="button"
+              className="search-clear"
+              aria-label="Xóa từ khóa tìm kiếm"
+              onClick={() => setQuery("")}
+            >
+              <Icon name="close" size={14} />
+            </button>
+          )}
         </label>
         <Select
           label="Thể loại"
@@ -139,7 +156,17 @@ export function Catalog({ api, genres = [], onMovie, home = false }) {
             })),
           ]}
         />
-        <span className="result-count">{list.total} bộ phim</span>
+        {hasFilters && (
+          <button
+            type="button"
+            className="button small filter-reset"
+            onClick={resetFilters}
+          >
+            <Icon name="close" size={14} />
+            Xóa bộ lọc
+          </button>
+        )}
+        {resultLabel && <span className="result-count">{resultLabel}</span>}
       </div>
       {list.loading ? (
         <MovieGridSkeleton />
@@ -158,7 +185,16 @@ export function Catalog({ api, genres = [], onMovie, home = false }) {
           />
         </>
       ) : (
-        <Empty title={emptyTitle}>{emptyHint}</Empty>
+        <Empty title={emptyState.title}>
+          {emptyState.hint}
+          {emptyState.canReset && (
+            <div className="empty-action">
+              <Button className="small" onClick={resetFilters}>
+                Xóa bộ lọc
+              </Button>
+            </div>
+          )}
+        </Empty>
       )}
     </section>
   );
@@ -321,7 +357,13 @@ export function MovieDetail({ movie, api, onClose, onSelect }) {
       {movie.status === "UPCOMING" ? (
         <Empty title="Phim sắp ra mắt">Lịch chiếu sẽ được cập nhật sau.</Empty>
       ) : (
-        <ScheduleBoard api={api} movieId={movie.movieId} movieTitle={movie.title} movies={[movie]} onSelect={onSelect} />
+        <ScheduleBoard
+          api={api}
+          movieId={movie.movieId}
+          movieTitle={movie.title}
+          movies={[movie]}
+          onSelect={(show) => onSelect(show, movie)}
+        />
       )}
       {trailerOpen && (
         <Modal

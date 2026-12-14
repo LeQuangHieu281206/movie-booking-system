@@ -337,6 +337,32 @@ label {
 .result-count {
   color: var(--muted);
 }
+.search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-right: 6px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+}
+.search-clear:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.filter-reset {
+  white-space: nowrap;
+}
+.empty-action {
+  margin-top: 16px;
+  display: flex;
+  justify-content: center;
+}
 
 /* ---------- Catalog ---------- */
 .movie-grid {
