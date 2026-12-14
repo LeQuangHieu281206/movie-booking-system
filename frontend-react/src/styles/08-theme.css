@@ -707,18 +707,18 @@ label {
 .ticket-confirmation {
   border-bottom-color: var(--line);
 }
-.badge {
+.ticket-badge {
   border-color: #e8cf73;
   background: var(--primary-soft);
   color: #6b5200 !important;
 }
-.badge.paid {
+.ticket-badge.paid {
   border-color: #b7d9c4;
   background: #eef8f1;
   color: var(--green) !important;
 }
-.badge.cancelled,
-.badge.expired {
+.ticket-badge.cancelled,
+.ticket-badge.expired {
   border-color: #f3c6c3;
   background: #fff5f5;
   color: var(--danger) !important;

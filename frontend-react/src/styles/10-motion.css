@@ -106,7 +106,7 @@
 .tickets-list > :nth-child(n + 7) {
   animation-delay: calc(var(--duration-stagger) * 6);
 }
-.badge.paid {
+.ticket-badge.paid {
   animation: badge-pop var(--duration-very-slow) var(--ease-bounce) both;
 }
 

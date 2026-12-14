@@ -1,0 +1,137 @@
+/*
+ * Fabric Kit trong trang quản trị: DataTable (fabrickit.org/docs/data-table)
+ * và Chart (fabrickit.org/docs/chart).
+ *
+ * Theme --fabric-* nằm ở fabric.css; file này chỉ chỉnh những chỗ cần khớp với
+ * bố cục và nhịp khoảng cách của trang quản trị Cineroom.
+ */
+
+/* ---------- DataTable ---------- */
+.admin-dt {
+  position: relative;
+  display: grid;
+  gap: 10px;
+}
+.admin-dt .dt {
+  width: 100%;
+}
+/* Thanh trên của bảng: tên mục bên trái, ô tìm bên phải. */
+.admin-dt .dt__title {
+  gap: 10px;
+}
+.admin-dt-count {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--fabric-surface);
+  color: var(--fabric-text-dim);
+  font-size: 11.5px;
+  line-height: 18px;
+  font-weight: 400;
+}
+.admin-dt .admin-dt-search {
+  flex: none;
+  min-width: 0;
+  max-width: none;
+  width: 260px;
+  border-color: var(--fabric-hairline);
+  background: var(--fabric-surface);
+  color: var(--fabric-text-dim);
+}
+.admin-dt .admin-dt-search input {
+  padding: 8px 12px 8px 0;
+  color: var(--fabric-text);
+  font-size: 13px;
+}
+.admin-dt .admin-dt-search:focus-within {
+  outline: var(--fabric-focus);
+  outline-offset: 2px;
+}
+
+/* Ô thao tác: các nút nhỏ, gọn, không đẩy cột phình ra. */
+.admin-dt-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.admin-dt-icon svg {
+  width: 15px;
+  height: 15px;
+}
+.admin-dt-icon {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+  color: var(--fabric-text-dim);
+}
+
+/* Badge trạng thái: chấm màu bên trái cho dễ quét mắt. */
+.admin-dt .badge--dot {
+  padding-left: 7px;
+}
+
+/* Thanh thao tác cho các dòng đang chọn. */
+/* ---------- Chart (tổng quan doanh số) ---------- */
+.sd-chart-card {
+  margin-top: 0;
+}
+.sd-chart-card .ch-head {
+  align-items: flex-start;
+}
+.sd-chart-card .ch-plot {
+  margin: 18px 4px 4px;
+}
+@media (max-width: 720px) {
+  .sd-chart-card .ch-figure {
+    font-size: 26px;
+    line-height: 30px;
+  }
+  .admin-dt .admin-dt-search {
+    width: 100%;
+  }
+  .admin-dt .dt__bar {
+    flex-wrap: wrap;
+  }
+}
+
+/* Nhãn kỳ dài hơn 42px của mẫu gốc ("Ngày", "Tháng", "Năm"). */
+.sd-chart-card .ch-range button {
+  width: auto;
+  min-width: 56px;
+  padding: 0 12px;
+}
+/* Số liệu giảm: cùng kiểu viên thuốc như ChartDelta nhưng màu cảnh báo. */
+.sd-chart-delta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 16px;
+  color: var(--fabric-text-dim);
+}
+.sd-chart-delta b {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 8px 0 6px;
+  border-radius: calc(22px * var(--fabric-roundness));
+  background: rgb(var(--fabric-danger-rgb) / 0.1);
+  font-weight: 500;
+  color: var(--fabric-danger);
+}
+.sd-chart-delta .icon {
+  width: 13px;
+  height: 13px;
+  color: inherit;
+}
+
+/*
+ * Bảng số liệu ẩn của Fabric Chart (đọc cho trình đọc màn hình) chỉ có
+ * width/height 1px, nhưng phần tử <table> vẫn nở theo nội dung nên lọt ra
+ * ngoài khung. Ép về display:block để overflow:hidden cắt đúng.
+ */
+.ch-plot > .ch-table:where(.fui-chart, .fui-chart *) {
+  display: block;
+}

@@ -1,5 +1,5 @@
 /* Khối chờ dùng chung: nhịp shimmer cùng tông với bảng doanh số. */
-.skeleton {
+.app-skeleton {
   display: block;
   border-radius: 7px;
   background: linear-gradient(

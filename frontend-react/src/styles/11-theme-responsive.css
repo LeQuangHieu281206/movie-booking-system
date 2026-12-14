@@ -106,7 +106,11 @@
 }
 
 /* ---------- Dark theme ---------- */
-:root[data-theme="dark"] {
+/* [data-theme="dark"] (không chỉ :root) để hiệu ứng vải của Fabric Kit — nó
+   chụp panel trong một SVG và đặt data-theme lên wrapper — cũng nhận đúng
+   bảng màu tối. */
+:root[data-theme="dark"],
+[data-theme="dark"] {
   --bg: #0f1012;
   --panel: #17181b;
   --surface: #17181b;

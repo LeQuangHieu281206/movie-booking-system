@@ -4,7 +4,7 @@ const times = (count) => Array.from({ length: count }, (_, index) => index);
 
 export function Skeleton({ className = "", style }) {
   return (
-    <span className={`skeleton ${className}`} style={style} aria-hidden="true" />
+    <span className={`app-skeleton ${className}`} style={style} aria-hidden="true" />
   );
 }
 

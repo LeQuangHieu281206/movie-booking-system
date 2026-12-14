@@ -112,18 +112,18 @@
   border-color: #7a6a1e;
   color: #ffe066;
 }
-[data-theme="dark"] .badge {
+[data-theme="dark"] .ticket-badge {
   background: #3a3213;
   border-color: #7a6a1e;
   color: #ffe066 !important;
 }
-[data-theme="dark"] .badge.paid {
+[data-theme="dark"] .ticket-badge.paid {
   background: #14251a;
   border-color: #2e5a3c;
   color: var(--green) !important;
 }
-[data-theme="dark"] .badge.cancelled,
-[data-theme="dark"] .badge.expired {
+[data-theme="dark"] .ticket-badge.cancelled,
+[data-theme="dark"] .ticket-badge.expired {
   background: #2a1517;
   border-color: #5a2a2d;
   color: var(--danger) !important;

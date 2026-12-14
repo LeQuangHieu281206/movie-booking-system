@@ -3,7 +3,6 @@
     "SF Pro Text", "SF Pro Display", system-ui, -apple-system, "Segoe UI",
     sans-serif;
   color: #1d1d1f;
-  background: var(--bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -65,6 +64,12 @@
   --blur-medium: 3px;
   --blur-large: 8px;
   color-scheme: light;
+}
+/* Nền trang thuộc về <html>, không phải :root: hiệu ứng vải của Fabric Kit
+   (ClothDrop) dựng lại panel trong một SVG, và :root ở đó là chính thẻ <svg> —
+   nền giấy bị vẽ luôn vào ảnh chụp nên lộ ra ở bốn góc bo của panel. */
+html {
+  background: var(--bg);
 }
 * {
   box-sizing: border-box;

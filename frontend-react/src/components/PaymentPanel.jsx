@@ -185,7 +185,7 @@ export default function PaymentPanel({
     <section className="payment-panel">
       <div className="subheading">
         <h3>Trạng thái vé</h3>
-        <span className={`badge ${booking.status.toLowerCase()}`}>
+        <span className={`ticket-badge ${booking.status.toLowerCase()}`}>
           {statusText(booking.status)}
         </span>
       </div>

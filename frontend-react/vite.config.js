@@ -18,6 +18,11 @@ export default defineConfig(({ mode }) => {
   };
   return {
     plugins: [react()],
+    resolve: {
+      // Fabric Kit components (src/components/fabricui, src/lib/fabricui) import
+      // their engines qua "@/lib/fabricui/...", đúng như registry của họ.
+      alias: [{ find: /^@\//, replacement: path.resolve(process.cwd(), "src") + "/" }],
+    },
     define: {
       "import.meta.env.VITE_GOOGLE_CLIENT_ID": JSON.stringify(googleClientId),
     },

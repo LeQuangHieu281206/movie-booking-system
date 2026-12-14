@@ -145,7 +145,7 @@ function TicketList({ api, user, movies, revision }) {
                     </small>
                   </div>
                   <div className="ticket-card-side">
-                    <span className={`badge ${booking.status.toLowerCase()}`}>
+                    <span className={`ticket-badge ${booking.status.toLowerCase()}`}>
                       {statusText(booking.status)}
                     </span>
                     <strong>{money(booking.totalAmount)}</strong>

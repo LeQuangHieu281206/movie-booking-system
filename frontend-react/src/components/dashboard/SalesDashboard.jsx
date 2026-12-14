@@ -1,11 +1,20 @@
-import React, { useId } from "react";
+import React, { useId, useMemo } from "react";
 import { Icon } from "../UI.jsx";
 import { Skeleton } from "../Skeleton.jsx";
+import {
+  ChartCard,
+  ChartDelta,
+  ChartFigure,
+  ChartHeader,
+  ChartLegend,
+  ChartRange,
+  ChartTitle,
+  LineChart,
+} from "../fabricui/chart.tsx";
 import { money } from "../../lib/domain.js";
 import {
   PERIODS,
   PERIOD_IDS,
-  labelStep,
   periodOf,
   periodRange,
   pointLabel,
@@ -30,10 +39,12 @@ function trendOf(values) {
   return Math.round(((last - previous) / previous) * 100);
 }
 
-function niceCeil(value) {
-  const step = value <= 10 ? 2 : value <= 40 ? 10 : value <= 120 ? 20 : 50;
-  return Math.max(step, Math.ceil(value / step) * step);
-}
+// Trục tung của biểu đồ: "1,2 tr" thay vì "1,2 tr ₫" cho vừa ô nhãn.
+const axisMoney = (value) => shortMoney(value).replace(" ₫", "");
+
+// Màu đường doanh thu: vàng thương hiệu, đậm dần về cuối kỳ.
+const REVENUE_LINE = "#d9a400";
+const REVENUE_GRADIENT = ["#f5c518", "#c08b00"];
 
 // Quadratic smoothing through segment midpoints keeps the line soft without overshoot.
 function Sparkline({ values, good = true }) {
@@ -84,11 +95,7 @@ function Sparkline({ values, good = true }) {
   );
 }
 
-const SKELETON_BARS = { day: 24, month: 30, year: 12 };
-const SKELETON_HEIGHTS = [42, 68, 55, 84, 62, 92, 74, 58, 80, 48, 66, 88];
-
-export function SalesDashboardSkeleton({ period = "day" }) {
-  const bars = SKELETON_BARS[period] || SKELETON_BARS.day;
+export function SalesDashboardSkeleton() {
   return (
     <section className="sales-dashboard" role="status">
       <span className="sr-only">Đang tải thống kê…</span>
@@ -115,18 +122,11 @@ export function SalesDashboardSkeleton({ period = "day" }) {
       <section className="sd-card" aria-hidden="true">
         <header className="sd-card-head">
           <Skeleton className="sd-skel sd-skel-card-title" />
-          <Skeleton className="sd-skel sd-skel-legend" />
+          <Skeleton className="sd-skel sd-skel-range" />
         </header>
-        {/* Số cột khớp với kỳ sắp hiện để khung tải không nhảy khi có dữ liệu. */}
-        <div className="sd-skel-chart" style={{ "--cols": bars }}>
-          {Array.from({ length: bars }, (_, index) => (
-            <Skeleton
-              className="sd-skel sd-skel-bar"
-              key={index}
-              style={{ height: `${SKELETON_HEIGHTS[index % SKELETON_HEIGHTS.length]}%` }}
-            />
-          ))}
-        </div>
+        <Skeleton className="sd-skel sd-skel-figure" />
+        {/* Khung biểu đồ đường của Fabric Chart: một khối cao đúng bằng plot thật. */}
+        <Skeleton className="sd-skel sd-skel-plot" />
       </section>
     </section>
   );
@@ -147,8 +147,6 @@ export function SalesDashboard({ data, loading = false, onReload, period = "day"
   const paidBookings = totalBookings;
   const keys = points.map((point) => point.key);
   const range = periodRange(shownPeriod, keys);
-  // Dải 12 tháng thì cách quãng nhãn trục; nhãn cách quãng chỉ ẩn ở màn hình hẹp.
-  const step = labelStep(points.length);
 
   const stats = [
     {
@@ -177,7 +175,24 @@ export function SalesDashboard({ data, loading = false, onReload, period = "day"
     },
   ];
 
-  const ceil = niceCeil(Math.max(0, ...revenue));
+  const delta = trendOf(revenue);
+  // Fabric Chart nhận nhãn dạng chữ, mỗi mốc một nhãn ("09h", "06/11", "11/26").
+  const chartLabels = useMemo(
+    () => points.map((point) => pointLabel(point.key)),
+    [points],
+  );
+  const chartSeries = useMemo(
+    () => [
+      {
+        name: "Doanh thu",
+        values: revenue,
+        color: REVENUE_LINE,
+        gradient: REVENUE_GRADIENT,
+        area: true,
+      },
+    ],
+    [points],
+  );
   const summary = points
     .map((point, index) => `${pointLabel(point.key)} ${money(revenue[index])}`)
     .join(", ");
@@ -200,23 +215,6 @@ export function SalesDashboard({ data, loading = false, onReload, period = "day"
           <p className="sd-sub">{range} · Chỉ tính các đơn đã thanh toán</p>
         </div>
         <div className="sd-actions">
-          <div
-            className="sd-range"
-            role="group"
-            aria-label="Xem doanh số theo"
-            style={{ "--sd-index": Math.max(0, PERIOD_IDS.indexOf(period)) }}
-          >
-            {PERIOD_IDS.map((id) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={id === period}
-                onClick={() => onPeriodChange?.(id)}
-              >
-                {PERIODS[id].tab}
-              </button>
-            ))}
-          </div>
           <button
             type="button"
             className={`sd-refresh ${loading ? "is-loading" : ""}`}
@@ -275,62 +273,58 @@ export function SalesDashboard({ data, loading = false, onReload, period = "day"
         ))}
       </ul>
 
-      <section
-        className="sd-card sd-enter"
+      <ChartCard
+        className="sd-chart-card sd-enter"
         key={`chart-${shownPeriod}`}
         style={{ "--i": 4 }}
+        aria-label={`Doanh thu theo ${labels.unit}`}
       >
-        <header className="sd-card-head">
-          <h2 className="sd-card-title">{labels.chart}</h2>
-          <ul className="sd-legend" aria-label="Chú thích">
-            <li>
-              <i aria-hidden="true" />
-              Doanh thu
-            </li>
-          </ul>
-        </header>
-        <figure
-          className="sd-chart"
-          role="img"
-          aria-label={`Doanh thu theo ${labels.unit}: ${summary}`}
-        >
-          <div className="sd-grid" aria-hidden="true">
-            {[1, 0.5, 0].map((fraction) => (
-              <span key={fraction} data-value={shortMoney(ceil * fraction)} />
-            ))}
+        <ChartHeader>
+          <div>
+            <ChartTitle>
+              <Icon name="chart" size={14} />
+              {labels.chart}
+            </ChartTitle>
+            <ChartFigure title={money(paidRevenue)}>
+              {shortMoney(paidRevenue)}
+            </ChartFigure>
+            {delta === null ? (
+              <p className="sd-chart-delta">Chưa đủ dữ liệu để so sánh</p>
+            ) : delta >= 0 ? (
+              <ChartDelta value={`${delta}%`}>so với {labels.compare}</ChartDelta>
+            ) : (
+              <p className="sd-chart-delta" data-down="true">
+                <b>
+                  <Icon
+                    name="arrow"
+                    size={13}
+                    style={{ transform: "rotate(90deg)" }}
+                  />
+                  {Math.abs(delta)}%
+                </b>
+                so với {labels.compare}
+              </p>
+            )}
           </div>
-          <ol
-            className={`sd-cols${points.length > 12 ? " is-dense" : ""}`}
-            aria-hidden="true"
-            style={{ "--cols": Math.max(1, points.length) }}
-          >
-            {points.map((point, index) => (
-              <li
-                className="sd-col"
-                key={point.key}
-                style={{ "--col": index }}
-              >
-                <div
-                  className="sd-bar-wrap has-tip tip-top"
-                  data-tip={`${pointLabel(point.key)} · ${money(revenue[index])} · ${bookings[index]} đơn`}
-                  style={{
-                    height: `${(revenue[index] / ceil) * 100}%`,
-                  }}
-                >
-                  <div className="sd-bar">
-                    <span className="sd-bar-seg" />
-                  </div>
-                </div>
-                <span
-                  className={`sd-col-label${index % step ? " is-alt" : ""}`}
-                >
-                  {pointLabel(point.key)}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </figure>
-      </section>
+          <ChartRange
+            options={PERIOD_IDS.map((id) => ({ value: id, label: PERIODS[id].tab }))}
+            value={period}
+            onValueChange={(id) => onPeriodChange?.(id)}
+            label="Xem doanh số theo"
+          />
+        </ChartHeader>
+        <ChartLegend items={[{ name: "Doanh thu", color: REVENUE_LINE }]} />
+        <LineChart
+          labels={chartLabels}
+          series={chartSeries}
+          format={money}
+          axis={axisMoney}
+          ticks="days"
+          readout="tooltip"
+          glow
+          title={`Doanh thu theo ${labels.unit}: ${summary}`}
+        />
+      </ChartCard>
     </section>
   );
 }

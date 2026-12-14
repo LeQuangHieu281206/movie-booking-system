@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useLoad } from "../../lib/useLoad.js";
-import { columnText, filterRows, inDayRange } from "../../lib/admin.js";
+import { filterRows, inDayRange } from "../../lib/admin.js";
 import { cityList } from "../../lib/venues.js";
 import { sameId } from "../../lib/domain.js";
 import {
@@ -14,6 +14,7 @@ import {
 import { TableSkeleton } from "../../components/Skeleton.jsx";
 import DateField from "./DateField.jsx";
 import ResourceForm from "./ResourceForm.jsx";
+import ResourceTable from "./ResourceTable.jsx";
 
 function ConfirmDialog({ title, message, confirmLabel = "Xác nhận", onCancel, onConfirm }) {
   const [busy, setBusy] = useState(false);
@@ -50,7 +51,6 @@ function ConfirmDialog({ title, message, confirmLabel = "Xác nhận", onCancel,
 }
 
 export default function ResourcePanel({ api, resource, ctx, onRefsChanged }) {
-  const [query, setQuery] = useState("");
   // Chọn theo cấp: phim → thành phố → rạp → phòng (mục nào cần thì hiện).
   const [state, setState] = useState({
     movieId: "",
@@ -63,6 +63,7 @@ export default function ResourcePanel({ api, resource, ctx, onRefsChanged }) {
   const [form, setForm] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [notice, setNotice] = useState("");
+  const [selected, setSelected] = useState([]);
 
   const cascading =
     resource.requiresRoom ||
@@ -96,7 +97,7 @@ export default function ResourcePanel({ api, resource, ctx, onRefsChanged }) {
     [api, listPath],
   );
   const rows = useMemo(() => {
-    let filtered = filterRows(result.data || [], query, resource, ctx);
+    let filtered = filterRows(result.data || [], "", resource, ctx);
     if (resource.filtersDate)
       filtered = filtered.filter((row) =>
         inDayRange(row.startTime, state.from, state.to),
@@ -114,7 +115,6 @@ export default function ResourcePanel({ api, resource, ctx, onRefsChanged }) {
     return filtered.filter((row) => cinemaIds.has(String(row.cinemaId)));
   }, [
     result.data,
-    query,
     resource,
     ctx,
     state.cinemaId,
@@ -122,6 +122,15 @@ export default function ResourcePanel({ api, resource, ctx, onRefsChanged }) {
     state.from,
     state.to,
   ]);
+
+  // Giữ bảng cũ trên màn hình trong lúc tải lại để không chớp về khung xương.
+  // Chỉ theo dõi result.data: rows là mảng mới sau mỗi lần tính lại, đưa vào
+  // dependency sẽ lặp vô hạn.
+  const [lastRows, setLastRows] = useState([]);
+  useEffect(() => {
+    if (result.data) setLastRows(rows);
+  }, [result.data]);
+  const shownRows = result.data ? rows : lastRows;
 
   function changed(message) {
     setNotice(message);
@@ -144,6 +153,7 @@ export default function ResourcePanel({ api, resource, ctx, onRefsChanged }) {
   }
 
   function quick(row, action) {
+    if (!action) return;
     setConfirm({
       title: `${action.label}?`,
       message: action.note
@@ -168,6 +178,21 @@ export default function ResourcePanel({ api, resource, ctx, onRefsChanged }) {
     });
   }
 
+  function removeSelected() {
+    const ids = [...selected];
+    setConfirm({
+      title: `Xoá ${ids.length} bản ghi?`,
+      message: `Thao tác này không thể hoàn tác. ${ids.length} bản ghi đang chọn sẽ bị xoá khỏi hệ thống.`,
+      confirmLabel: `Xoá ${ids.length}`,
+      run: async () => {
+        for (const rowId of ids) await api.admin.remove(resource.removePath, rowId);
+        setConfirm(null);
+        setSelected([]);
+        changed(`Đã xoá ${ids.length} bản ghi.`);
+      },
+    });
+  }
+
   return (
     <section className="admin-panel fade-in" aria-labelledby="admin-title">
       <header className="admin-panel-head">
@@ -188,6 +213,9 @@ export default function ResourcePanel({ api, resource, ctx, onRefsChanged }) {
         </div>
       </header>
 
+      {/* Bộ lọc cấp phim → thành phố → rạp → phòng và khoảng ngày. Mục nào
+          không có bộ lọc nào thì bỏ luôn thanh này. */}
+      {(resource.requiresMovie || cascading || resource.filtersDate) && (
       <div className="admin-toolbar">
         {(resource.requiresMovie || cascading) && (
           <div className="admin-filters">
@@ -323,24 +351,10 @@ export default function ResourcePanel({ api, resource, ctx, onRefsChanged }) {
                 />
               </div>
             </>
-          ) : (
-            <label className="admin-search">
-              <Icon name="search" size={17} />
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={`Tìm ${resource.label.toLowerCase()}…`}
-                aria-label={`Tìm ${resource.label.toLowerCase()}`}
-              />
-            </label>
-          )}
-          {!result.loading && !result.error && !pending.length && (
-            <span className="admin-count">
-              {rows.length}/{result.data?.length || 0} bản ghi
-            </span>
-          )}
+          ) : null}
         </div>
       </div>
+      )}
 
       {notice && (
         <div className="success-note" role="status">
@@ -351,98 +365,23 @@ export default function ResourcePanel({ api, resource, ctx, onRefsChanged }) {
 
       {pending.length ? (
         <Empty title={`Chọn ${pending[0]}`} />
-      ) : result.loading ? (
-        <TableSkeleton columns={resource.columns.length + 1} />
-      ) : result.error ? (
+      ) : result.error && !result.data ? (
         <ErrorBox message={result.error} onRetry={result.reload} />
-      ) : rows.length ? (
-        <div className="admin-table-wrap">
-          <table className="admin-table">
-            <thead>
-              <tr>
-                {resource.columns.map((column) => (
-                  <th key={column.label} scope="col">
-                    {column.label}
-                  </th>
-                ))}
-                <th scope="col">
-                  <span className="sr-only">Thao tác</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row[resource.idKey]}>
-                  {resource.columns.map((column) => (
-                    <td
-                      key={column.label}
-                      className={column.nowrap ? "is-nowrap" : undefined}
-                    >
-                      {column.badge ? (
-                        <span
-                          className={`admin-badge status-${String(
-                            column.tone ? column.tone(row) : "",
-                          ).toLowerCase()}`}
-                        >
-                          {columnText(row, column, ctx)}
-                        </span>
-                      ) : (
-                        columnText(row, column, ctx) || "—"
-                      )}
-                    </td>
-                  ))}
-                  <td className="admin-row-actions">
-                    {resource.quickActions
-                      ?.filter((action) => action.when(row))
-                      .map((action) => (
-                        <Button
-                          className="small"
-                          key={action.label}
-                          onClick={() => quick(row, action)}
-                        >
-                          {action.label}
-                        </Button>
-                      ))}
-                    {resource.canEdit !== false && (
-                      <button
-                        type="button"
-                        className="admin-icon-button"
-                        aria-label={`Sửa ${resource.label.toLowerCase()}`}
-                        title="Sửa"
-                        onClick={() => setForm({ row })}
-                      >
-                        <Icon name="edit" size={16} />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="admin-icon-button danger"
-                      aria-label={`Xoá ${resource.label.toLowerCase()}`}
-                      title="Xoá"
-                      onClick={() => remove(row)}
-                    >
-                      <Icon name="trash" size={16} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      ) : result.loading && !result.data ? (
+        <TableSkeleton columns={resource.columns.length + 1} />
       ) : (
-        <Empty
-          title={
-            query || state.from || state.to
-              ? "Không tìm thấy dữ liệu bạn chọn"
-              : `Chưa có ${resource.label.toLowerCase()}`
-          }
-        >
-          {query
-            ? "Thử từ khoá khác hoặc xoá bộ lọc tìm kiếm."
-            : state.from || state.to
-              ? "Thử mở rộng khoảng ngày hoặc chọn phim/rạp khác."
-              : "Bấm “Thêm mới” để tạo bản ghi đầu tiên."}
-        </Empty>
+        <ResourceTable
+          resource={resource}
+          ctx={ctx}
+          rows={shownRows}
+          loading={result.loading}
+          selected={selected}
+          onSelected={setSelected}
+          onEdit={(row) => setForm({ row })}
+          onRemove={remove}
+          onQuick={quick}
+          onBulkRemove={removeSelected}
+        />
       )}
 
       {form && (

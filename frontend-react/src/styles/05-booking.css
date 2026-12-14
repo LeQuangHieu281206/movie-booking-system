@@ -249,7 +249,7 @@
   font-size: 27px;
   overflow-wrap: anywhere;
 }
-.badge {
+.ticket-badge {
   display: inline-flex;
   font-size: 10px !important;
   line-height: 1.5;
@@ -260,13 +260,13 @@
   border-radius: 4px;
   white-space: nowrap;
 }
-.badge.paid {
+.ticket-badge.paid {
   border-color: #3c6954;
   background: #24483466;
   color: #a6d4b8 !important;
 }
-.badge.cancelled,
-.badge.expired {
+.ticket-badge.cancelled,
+.ticket-badge.expired {
   border-color: #6b4343;
   background: #482a2a55;
   color: #dba3a0 !important;

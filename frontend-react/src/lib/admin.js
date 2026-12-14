@@ -49,7 +49,7 @@ export const ADMIN_RESOURCES = [
     removePath: "/deleteMovie",
     idKey: "movieId",
     columns: [
-      { label: "Tên phim", value: (row) => row.title },
+      { label: "Tên phim", value: (row) => row.title, strong: true },
       {
         label: "Thể loại",
         value: (row) =>
@@ -59,6 +59,7 @@ export const ADMIN_RESOURCES = [
         label: "Thời lượng",
         value: (row) =>
           row.durationMinutes ? `${row.durationMinutes} phút` : "—",
+        numeric: true,
       },
       { label: "Khởi chiếu", value: (row) => row.releaseDate || "—", nowrap: true },
       {
@@ -139,7 +140,7 @@ export const ADMIN_RESOURCES = [
     removePath: "/deleteGenre",
     idKey: "genreId",
     columns: [
-      { label: "Mã", value: (row) => `#${row.genreId}` },
+      { label: "Mã", value: (row) => `#${row.genreId}`, numeric: true },
       { label: "Tên thể loại", value: (row) => row.name },
     ],
     fields: [
@@ -178,9 +179,15 @@ export const ADMIN_RESOURCES = [
       {
         label: "Bắt đầu",
         value: (row) => bookingTime(row.startTime),
+        width: "150px",
         nowrap: true,
       },
-      { label: "Giá vé", value: (row) => money(row.basePrice) },
+      {
+        label: "Giá vé",
+        value: (row) => money(row.basePrice),
+        align: "end",
+        numeric: true,
+      },
       {
         label: "Trạng thái",
         value: (row) => labelOf(row.status),
@@ -312,7 +319,12 @@ export const ADMIN_RESOURCES = [
         value: (row, ctx) => byId(ctx.cinemas, "cinemaId", "name", row.cinemaId),
       },
       { label: "Phòng", value: (row) => row.name },
-      { label: "Số ghế", value: (row) => row.totalSeats ?? "—" },
+      {
+        label: "Số ghế",
+        value: (row) => row.totalSeats ?? "—",
+        align: "end",
+        numeric: true,
+      },
       { label: "Loại phòng", value: (row) => row.roomType || "—", badge: true },
     ],
     fields: [
@@ -366,7 +378,7 @@ export const ADMIN_RESOURCES = [
     idKey: "id",
     requiresRoom: true,
     columns: [
-      { label: "Mã ghế", value: (row) => `#${row.id}` },
+      { label: "Mã ghế", value: (row) => `#${row.id}`, numeric: true },
       {
         label: "Vị trí",
         value: (row) => `${row.seatRow}${row.seatNumber}`,
@@ -416,7 +428,12 @@ export const ADMIN_RESOURCES = [
     removePath: "/deleteUser",
     idKey: "userId",
     columns: [
-      { label: "Họ tên", value: (row) => row.fullName },
+      {
+        label: "Họ tên",
+        value: (row) => row.fullName,
+        person: true,
+        sub: (row) => row.email || "—",
+      },
       { label: "Email", value: (row) => row.email },
       { label: "Điện thoại", value: (row) => row.phoneNumber || "—" },
       {
@@ -476,7 +493,7 @@ export const ADMIN_RESOURCES = [
     canCreate: false,
     canEdit: false,
     columns: [
-      { label: "Mã vé", value: (row) => row.bookingCode },
+      { label: "Mã vé", value: (row) => row.bookingCode, strong: true },
       { label: "Người dùng", value: (row) => `#${row.userId}` },
       { label: "Suất chiếu", value: (row) => `#${row.showtimeId}` },
       {
@@ -484,7 +501,12 @@ export const ADMIN_RESOURCES = [
         value: (row) =>
           row.seatLabels?.length ? row.seatLabels.join(", ") : "—",
       },
-      { label: "Tổng tiền", value: (row) => money(row.totalAmount) },
+      {
+        label: "Tổng tiền",
+        value: (row) => money(row.totalAmount),
+        align: "end",
+        numeric: true,
+      },
       {
         label: "Thanh toán",
         value: (row) => labelOf(row.paymentMethod),
@@ -495,7 +517,12 @@ export const ADMIN_RESOURCES = [
         badge: true,
         tone: (row) => row.status,
       },
-      { label: "Thời gian", value: (row) => bookingTime(row.bookingTime), nowrap: true },
+      {
+        label: "Thời gian",
+        value: (row) => bookingTime(row.bookingTime),
+        width: "150px",
+        nowrap: true,
+      },
     ],
     fields: [],
     toForm: (row) => row || {},
@@ -517,20 +544,19 @@ export const ADMIN_RESOURCES = [
   },
 ];
 
+/** Toàn bộ chữ của một bản ghi, để tìm kiếm (bảng Fabric dùng lại cho search). */
+export const rowTextOf = (row, resource, ctx) =>
+  (resource.rowText
+    ? resource.rowText(row, ctx)
+    : resource.columns.map((column) => column.value(row, ctx)).join(" ")
+  )
+    .toString()
+    .toLowerCase();
+
 export const filterRows = (rows, query, resource, ctx) => {
   const needle = query.trim().toLowerCase();
   if (!needle) return rows;
-  return rows.filter((row) =>
-    (resource.rowText
-      ? resource.rowText(row, ctx)
-      : resource.columns
-          .map((column) => column.value(row, ctx))
-          .join(" ")
-    )
-      .toString()
-      .toLowerCase()
-      .includes(needle),
-  );
+  return rows.filter((row) => rowTextOf(row, resource, ctx).includes(needle));
 };
 
 export const columnText = (row, column, ctx) => text(column.value(row, ctx));
