@@ -8,15 +8,18 @@ import {
 export { sameId };
 
 export function reconcileSeats(ids, seats, showtimeId) {
-  const available = new Set(
+  const available = new Map(
     seats
       .filter(
         (seat) =>
           seat.status === "AVAILABLE" && sameId(seat.showtimeId, showtimeId),
       )
-      .map((seat) => String(seat.seatId)),
+      .map((seat) => [String(seat.seatId), seat.seatId]),
   );
-  return [...new Set(ids)].filter((id) => available.has(String(id)));
+  // Dùng đúng kiểu ID của bản đồ mới khi API trả số thay cho chuỗi.
+  return [...new Set(ids.map(String))]
+    .filter((id) => available.has(id))
+    .map((id) => available.get(id));
 }
 export function changedShow(previous, latest) {
   return (
@@ -73,6 +76,18 @@ export async function prepareBooking(
       ids: validIds,
       review: "seats",
       message: `Ghế ${removed.join(", ")} không còn trống. Đã bỏ các ghế này; vui lòng kiểm tra lại lựa chọn.`,
+    };
+  const changedSeat = validIds.some((id) => {
+    const before = previousSeats.find((seat) => sameId(seat.seatId, id));
+    const after = inventory.seats.find((seat) => sameId(seat.seatId, id));
+    return before?.label !== after.label || before?.seatType !== after.seatType;
+  });
+  if (changedSeat)
+    return {
+      inventory,
+      ids: validIds,
+      review: "seats",
+      message: "Vị trí hoặc loại ghế đã thay đổi. Vui lòng kiểm tra lại sơ đồ ghế.",
     };
   if (changedShow(show, inventory.show))
     return {

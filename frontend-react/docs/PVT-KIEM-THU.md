@@ -1,5 +1,23 @@
 # Kiểm thử phần PVT
 
+## Chọn ghế liền nhau và kiểm tra lại đơn ngày 14/12/2026
+
+Chạy trong `frontend-react` với Node.js 24.24.0. Lệnh `npm test` đạt 69/69 bài, gồm 8 bài mới trong `tests/seat-selection.test.mjs` và `tests/pvt-booking.test.mjs`. Lệnh `npm run build` thành công.
+
+Các bước dưới đây đã được kiểm tra trên bản build bằng Chromium với API mô phỏng. Chưa thử với dịch vụ Java, cơ sở dữ liệu hoặc giao dịch SePay thật.
+
+| Tình huống | Kết quả quan sát |
+|---|---|
+| Phòng 7 hàng × 12 ghế, chọn 3 ghế gần giữa phòng | Gợi ý D5–D7. Khi bấm chọn, tổng tiền là 255.000 đ với giá 85.000 đ/ghế. |
+| Bỏ D5, tải lại, sau đó D7 chuyển sang HOLDING | Lần tải đầu giữ D6 và D7. Khi bấm Tiếp tục, D7 bị loại, D6 vẫn được chọn, chưa gửi đơn. |
+| Chỉ còn các ghế lẻ, sau đó hết ghế | Không gợi ý ghế rời thành một dãy. Khi hết chỗ, giao diện báo hết ghế và khóa nút Tiếp tục. |
+| Chọn ghế thứ 9 | Giữ 8 ghế cũ và báo giới hạn. |
+| Giá tăng từ 85.000 lên 95.000 đ khi đang xác nhận 2 ghế | Trở lại sơ đồ với tổng 190.000 đ. Phải xác nhận lại, chưa gửi đơn. |
+| Tạo đơn trả HTTP 409 vì D6 vừa được đặt | Đọc lại sơ đồ, giữ D5, bỏ D6. Không tự gửi lại đơn. |
+| Nhấn xác nhận hai lần liên tiếp hoặc máy chủ trả HTTP 500 | Mỗi tình huống chỉ gửi một đơn. Khi chưa rõ kết quả, khóa nút gửi và hướng dẫn xem Vé của tôi. |
+| Đổi sang tiền mặt | Bỏ dấu xác nhận cũ. Sau khi xác nhận lại và tạo đơn thành công, chuyển đến Vé của tôi. |
+| Màn hình sáng 1360 px và tối 390 px | Hộp đặt vé không tràn ngang. Trên màn hình hẹp, có thể cuộn riêng sơ đồ và xem tổng tiền ngay trên nút Tiếp tục. |
+
 ## Kết quả thực hiện trong bản bàn giao 24/10/2026
 
 Các kiểm tra sau do trợ lý thực hiện trên bản mã được giao, không phải biên bản xác nhận người dùng đã thử trên máy mình.
