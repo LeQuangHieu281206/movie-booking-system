@@ -188,3 +188,32 @@ test("Lọc vé phối hợp trạng thái, mã, tên phim không dấu và sắ
     [2],
   );
 });
+
+test("Cập nhật sơ đồ giữ đúng ghế khi API đổi kiểu ID và loại ID trùng", async () => {
+  const { api, input } = args();
+  assert.deepEqual(reconcileSeats(["1", 1, "2"], seats(), 7), [1, 2]);
+  const result = await prepareBooking(api, { ...input, ids: ["1", "2"] });
+  assert.deepEqual(result.payload.seatIds, [1, 2]);
+});
+
+test("Tải lại chỉ bỏ ghế đang bị giữ, không tạo yêu cầu đặt vé", async () => {
+  const latest = seats();
+  latest[0].status = "HOLDING";
+  const { api, input } = args(show(), latest);
+  const result = await prepareBooking(api, { ...input, reviewOnly: true });
+  assert.equal(result.review, "seats");
+  assert.deepEqual(result.ids, [2]);
+  assert.match(result.message, /A1/);
+  assert.equal(result.payload, undefined);
+});
+
+test("Cùng ID nhưng đổi vị trí hoặc loại ghế vẫn cần xác nhận lại", async () => {
+  for (const change of [{ label: "C4" }, { seatType: "VIP" }]) {
+    const latest = seats();
+    Object.assign(latest[0], change);
+    const { api, input } = args(show(), latest);
+    const result = await prepareBooking(api, input);
+    assert.equal(result.review, "seats");
+    assert.equal(result.payload, undefined);
+  }
+});
