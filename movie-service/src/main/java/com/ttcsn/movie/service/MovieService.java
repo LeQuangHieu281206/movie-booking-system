@@ -26,6 +26,8 @@ public interface MovieService {
 
     void deleteMovie(Long movieId);
 
+    List<MovieResponse> setHotMovies(List<Long> movieIds);
+
     List<MovieResponse> searchMovies(MovieStatus status, List<Long> genreIds, String title);
 
     /** Cùng điều kiện lọc như searchMovies nhưng trả về một đoạn [offset, offset+size). */

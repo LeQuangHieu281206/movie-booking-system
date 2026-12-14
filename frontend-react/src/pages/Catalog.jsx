@@ -1,5 +1,6 @@
-import React, { useState } from "react";
-import { labelOf, youtubeEmbed } from "../lib/domain.js";
+import React, { useEffect, useState } from "react";
+import { labelOf, hotMovies, youtubeEmbed } from "../lib/domain.js";
+import HeroHotList from "../components/HeroHotList.jsx";
 import {
   Button,
   Empty,
@@ -165,21 +166,48 @@ export function Catalog({ api, genres = [], onMovie, home = false }) {
 }
 
 export function Home({ api, catalog, onMovie, onNavigate, onSchedule }) {
-  const hero = catalog.data?.movies.find((movie) => movie.status === "SHOWING");
+  const hot = hotMovies(catalog.data?.movies || []);
+  const [activeId, setActiveId] = useState(null),
+    [paused, setPaused] = useState(false);
+  const active = hot.find((movie) => movie.movieId === activeId) || hot[0];
+  // Chưa có phim hot nào được chọn thì giữ hero cũ: một phim đang chiếu.
+  const hero =
+    active || catalog.data?.movies.find((movie) => movie.status === "SHOWING");
   const [quickId, setQuickId] = useState("");
   // Ô chọn phim tìm trên server theo tên, không tải sẵn toàn bộ danh sách phim.
   const movieSearch = useMovieSearch(api);
+  const nextId =
+    hot.length > 1 ? hot[(hot.indexOf(active) + 1) % hot.length].movieId : null;
+  // Tự chuyển phim hot sau 6 giây, dừng khi rê chuột/focus hoặc người dùng
+  // giảm chuyển động.
+  useEffect(() => {
+    if (
+      paused ||
+      nextId === null ||
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const timer = setTimeout(() => setActiveId(nextId), 6000);
+    return () => clearTimeout(timer);
+  }, [paused, nextId]);
   return (
     <>
-      <section className="hero">
+      <section
+        className="hero"
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+        onFocus={() => setPaused(true)}
+        onBlur={() => setPaused(false)}
+      >
         <div className="hero-orbit" />
-        {hero && (
-          <div className="hero-art">
-            <Poster movie={hero} />
-          </div>
-        )}
         <div className="hero-shade" />
-        <div className="container hero-content">
+        <div className="hero-stage">
+          {hero && (
+            <div className="hero-art">
+              <Poster movie={hero} key={hero.movieId} />
+            </div>
+          )}
+          <div className="container hero-content">
           <h1>{hero ? hero.title : "Một thế giới cảm xúc."}</h1>
           <div className="hero-meta">
             <span className="outline-tag">
@@ -209,7 +237,15 @@ export function Home({ api, catalog, onMovie, onNavigate, onSchedule }) {
               <Button onClick={() => onMovie(hero)}>Thông tin phim</Button>
             )}
           </div>
+          </div>
         </div>
+        {hot.length > 0 && (
+          <HeroHotList
+            movies={hot}
+            activeId={hero.movieId}
+            onPick={setActiveId}
+          />
+        )}
       </section>
       <div className="container">
         <form

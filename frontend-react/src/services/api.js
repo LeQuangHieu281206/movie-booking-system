@@ -171,6 +171,9 @@ export function createLiveApi(request = createHttpClient()) {
     movie: (movieId, options) =>
       request(`/getMovieById?id=${id(movieId)}`, options),
     genres: (options) => list("/getGenres", options),
+    // Chỉ ADMIN. movieIds theo thứ tự hạng 1..5.
+    setHotMovies: (movieIds) =>
+      request("/setHotMovies", { method: "PUT", body: { movieIds } }),
     cinemas: (options) => list("/getCinemas", options),
     cities: (options) => list("/getCities", options),
     /** Một đoạn danh sách rạp cho nút "xem thêm" (lọc thành phố ở server). */

@@ -11,6 +11,7 @@ import { isAdmin } from "../lib/domain.js";
 import { Button, ErrorBox, Icon } from "../components/UI.jsx";
 import { TableSkeleton } from "../components/Skeleton.jsx";
 import ResourcePanel from "./admin/ResourcePanel.jsx";
+import AdminHot from "./AdminHot.jsx";
 import {
   SalesDashboard,
   SalesDashboardSkeleton,
@@ -147,6 +148,16 @@ function AdminConsole({ api, user }) {
               <Icon name="dashboard" size={17} />
               Tổng quan
             </button>
+            <span className="admin-nav-group">Trang chủ</span>
+            <button
+              type="button"
+              className={activeId === "hot" ? "active" : undefined}
+              aria-current={activeId === "hot" ? "page" : undefined}
+              onClick={() => setActiveId("hot")}
+            >
+              <Icon name="film" size={17} />
+              Phim hot
+            </button>
             {ADMIN_RESOURCES.map((resource, index) => {
               const firstOfGroup =
                 index === 0 ||
@@ -176,6 +187,8 @@ function AdminConsole({ api, user }) {
         <div className="admin-content">
           {activeId === "overview" ? (
             <Overview api={api} />
+          ) : activeId === "hot" ? (
+            <AdminHot api={api} catalog={refs} />
           ) : refs.loading && !lastCtx ? (
             <TableSkeleton />
           ) : refs.error && !lastCtx ? (
