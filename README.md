@@ -1,207 +1,185 @@
-# Movie Ticket Booking System (SOA)
+# CineRoom — Hệ thống đặt vé xem phim
+
+Nền tảng đặt vé xem phim trực tuyến: khách chọn phim, suất chiếu, ghế, thanh toán bằng
+chuyển khoản QR và nhận vé qua email; quản trị viên quản lý phim, rạp, phòng, suất chiếu
+và đơn vé. Hệ thống viết theo kiến trúc hướng dịch vụ (SOA) với 7 service Spring Boot độc
+lập sau một API Gateway, giao tiếp đồng bộ qua OpenFeign và bất đồng bộ qua RabbitMQ.
+
+Điểm khác biệt so với một app đặt vé một khối: tồn kho ghế nằm ở service phim, trạng thái
+đơn nằm ở service đặt vé, tiền nằm ở service thanh toán — ba nơi này chỉ đồng bộ qua sự kiện
+`payment.completed`, nhờ vậy webhook thanh toán lặp lại vẫn không sinh vé trùng.
 
 ## Mục lục
 
 - [Giới thiệu](#giới-thiệu)
+- [Tính năng](#tính-năng)
+- [Kiến trúc hệ thống](#kiến-trúc-hệ-thống)
 - [Công nghệ sử dụng](#công-nghệ-sử-dụng)
-- [Kiến trúc tổng quan](#kiến-trúc-tổng-quan)
-- [Các service](#các-service)
-- [Cấu trúc repository](#cấu-trúc-repository)
-- [Cài đặt & chạy bằng Docker (khuyến nghị)](#cài-đặt--chạy-bằng-docker-khuyến-nghị)
-- [Chạy không qua Docker (tuỳ chọn)](#chạy-không-qua-docker-tuỳ-chọn)
-- [Phạm vi chức năng](#phạm-vi-chức-năng)
-- [Nhóm thực hiện](#nhóm-thực-hiện)
+- [Bắt đầu](#bắt-đầu)
+- [Cấu hình môi trường](#cấu-hình-môi-trường)
+- [Cấu trúc thư mục](#cấu-trúc-thư-mục)
+- [Tài liệu API](#tài-liệu-api)
+- [Kiểm thử](#kiểm-thử)
+- [Triển khai](#triển-khai)
+- [Đóng góp](#đóng-góp)
+- [Liên hệ](#liên-hệ)
 
 ## Giới thiệu
 
-Hệ thống đặt vé xem phim trực tuyến của Nhóm 8, kiến trúc theo hướng dịch vụ (SOA — Service-Oriented Architecture): một API Gateway duy nhất tiếp nhận request từ frontend và điều hướng đến 7 service backend độc lập (Spring Boot), liên lạc giữa các service qua REST đồng bộ (OpenFeign) và bất đồng bộ (RabbitMQ), lưu dữ liệu trên Supabase PostgreSQL.
+CineRoom giải quyết bài toán đặt vé rạp phim có giữ ghế theo thời gian thực: ghế được giữ
+tạm 10 phút khi khách vào bước thanh toán, hết hạn thì tự nhả để người khác đặt. Hệ thống
+dành cho đồ án môn học và cho các rạp nhỏ cần một luồng bán vé online gọn: duyệt phim →
+chọn suất → chọn ghế → quét QR chuyển khoản → nhận vé qua email.
+
+## Tính năng
+
+**Khách hàng**
+
+- Đăng ký, đăng nhập bằng email/mật khẩu hoặc Google, phân quyền khách và quản trị viên
+- Duyệt phim đang chiếu, phim hot, lịch chiếu theo rạp và thành phố
+- Chọn ghế trên sơ đồ phòng; ghế giữ tạm 10 phút và tự nhả khi hết hạn
+- Thanh toán bằng QR chuyển khoản SePay, tự xác nhận khi ngân hàng báo có
+- Vé của tôi: trạng thái đơn, chi tiết vé, huỷ đơn đang chờ, xem lại lịch sử giao dịch
+- Nhận email xác nhận vé kèm mã đơn sau khi thanh toán thành công
+
+**Quản trị viên**
+
+- CRUD phim, thể loại, rạp, phòng, ghế, suất chiếu
+- Xếp hạng phim hot hiển thị ở trang chủ
+- Xem đơn vé, xác nhận thanh toán tiền mặt, thống kê doanh thu
+- Bảng quản trị dùng chung một bộ thành phần (lọc, sắp xếp, phân trang, form thêm/sửa)
+
+**Hạ tầng**
+
+- Webhook thanh toán idempotent: chống trùng theo mã giao dịch, đối soát số tiền và mã đơn
+- Đơn chờ thanh toán quá 15 phút tự huỷ và trả ghế (job chạy mỗi 60 giây)
+- Ba tầng xác thực: JWT ở gateway, token nội bộ cho lời gọi giữa các service, API key cho webhook
+
+## Kiến trúc hệ thống
+
+```mermaid
+flowchart TD
+    U[Trình duyệt] --> N[Nginx + React<br/>frontend :5173]
+    N -->|/api/**| G[API Gateway :8080<br/>JWT + phân quyền]
+    G --> US[user-service :8084]
+    G --> MS[movie-service :8081]
+    G --> VS[venue-service :8083]
+    G --> BS[booking-service :8082]
+    G --> PS[payment-service :8086]
+    BS -.Feign.-> US
+    BS -.Feign.-> MS
+    BS -.Feign.-> VS
+    NS[notification-service :8087] -.Feign.-> US
+    PS -->|payment.completed| Q[(RabbitMQ)]
+    Q --> BS
+    Q --> NS
+    G -.đăng ký.-> E[Eureka :8761]
+    BK[Ngân hàng] -->|webhook| PS
+    PS --> DB[(Supabase PostgreSQL)]
+    BS --> DB
+    MS --> DB
+    VS --> DB
+    US --> DB
+```
+
+| Service | Cổng | Miền nghiệp vụ | Trách nhiệm |
+| --- | ---: | --- | --- |
+| `api-gateway` | 8080 | — | Định tuyến `/api/**`, xác thực JWT, phân quyền theo rule, CORS |
+| `movie-service` | 8081 | Movie, Genre, Showtime, ShowtimeSeat | Phim, thể loại, suất chiếu, tồn kho ghế (giữ/nhả/chốt) |
+| `booking-service` | 8082 | Booking, BookingDetail | Tạo đơn, chốt ghế, huỷ đơn, hết hạn đơn chờ, nghe `payment.completed` |
+| `venue-service` | 8083 | Cinema, Room, Seat | Rạp, phòng chiếu, ghế |
+| `user-service` | 8084 | User, Auth | Tài khoản, đăng nhập JWT, Google OAuth, hồ sơ |
+| `payment-service` | 8086 | Payment | Tạo QR SePay, webhook, lịch sử giao dịch, phát sự kiện thanh toán |
+| `notification-service` | 8087 | Notification | Gửi email vé khi thanh toán xong |
+| `eureka-server` | 8761 | — | Đăng ký và tra cứu service |
+
+**Luồng đặt vé**
+
+```mermaid
+sequenceDiagram
+    participant K as Khách
+    participant G as Gateway
+    participant B as booking-service
+    participant M as movie-service
+    participant P as payment-service
+    participant N as notification-service
+    K->>G: POST /api/createBooking
+    G->>B: (JWT hợp lệ)
+    B->>M: giữ ghế (HOLDING, 10 phút)
+    B-->>K: Booking PENDING + mã đơn DH<id>
+    K->>G: POST /api/createPayment
+    G->>P: tạo QR chuyển khoản
+    K->>P: chuyển khoản ngân hàng
+    P->>P: webhook SePay (đối soát mã đơn, số tiền, chống trùng)
+    P->>B: payment.completed
+    P->>N: payment.completed
+    B->>M: chốt ghế BOOKED
+    B-->>K: đơn PAID
+    N-->>K: email vé
+```
+
+Endpoint nội bộ `/internal/**` chỉ dùng giữa các service, gateway chặn từ bên ngoài.
 
 ## Công nghệ sử dụng
 
-### Backend
-- Java 21, Maven multi-module, Spring Boot 3.5.x (Web MVC, Validation, Data JPA/Hibernate)
-- Spring Cloud OpenFeign — giao tiếp đồng bộ giữa các service
-- Spring AMQP (RabbitMQ) — giao tiếp bất đồng bộ (Saga choreography)
-- Lombok; thư viện DTO/event/exception dùng chung ở module `common`
+| Thành phần | Công nghệ |
+| --- | --- |
+| Ngôn ngữ | Java 21 |
+| Framework | Spring Boot 3.5.6, Spring Cloud 2025.0.0, Spring Security |
+| Giao tiếp | OpenFeign (đồng bộ), RabbitMQ + Spring AMQP (bất đồng bộ) |
+| Cơ sở dữ liệu | Supabase PostgreSQL, Spring Data JPA / Hibernate |
+| Build | Maven multi-module (9 module), Docker multi-stage |
+| Xác thực | JWT HS256, Google Identity Services, token nội bộ gateway → service |
+| Thanh toán | SePay QR chuyển khoản + webhook |
+| Email | Spring Mail (SMTP) |
+| Giao diện | React 19, Vite 8, CSS thuần, Nginx phục vụ bản build |
+| Kiểm thử | JUnit 5 + Mockito (backend), `node --test` (frontend), Postman (E2E) |
+| Triển khai | Docker Compose, Cloudflare Tunnel |
 
-### Frontend (CineRoom — `frontend-react`)
-- React 19 + Vite — giao diện đặt vé (phim, lịch chiếu, chọn ghế, thanh toán, vé của tôi)
-- Vite dev server port 5173, proxy `/api/**` về gateway (cấu hình `BACKEND_URL`)
+## Bắt đầu
 
-### Hạ tầng
-- Supabase PostgreSQL — một database dùng chung cho tất cả service
-- RabbitMQ 3.13 (Docker Compose) — topic exchange cho các sự kiện Saga thanh toán
+### Yêu cầu
 
-## Kiến trúc tổng quan
+- Docker Desktop (Windows/macOS) hoặc Docker Engine + Compose plugin (Linux) — đủ để chạy toàn hệ thống
+- Chỉ khi phát triển tiếp: JDK 21, Maven 3.9+, Node.js ≥ 20.19
+- Một database Supabase PostgreSQL (hoặc Postgres 15+ bất kỳ)
 
-```
-Trình duyệt
-    |
-    v
-CineRoom frontend :5173  (React + Vite — proxy /api/** về gateway)
-    |
-    v
-API Gateway :8080  (routes /api/** theo service)
-    |
-    +-> venue-service :8083   (Cinema / Room / Seat)
-    +-> movie-service :8081   (Movie / Genre / Showtime / ShowtimeSeat)
-    +-> booking-service :8082 (Booking / BookingDetail)  <-- Feign user/venue/movie
-    +-> user-service :8084    (User)
-    +-> payment-service :8086 (SePay QR + payments)      --> RabbitMQ
-    +-> notification-service :8087 (Nhận event)          <-- RabbitMQ
-
-RabbitMQ "payment.completed" --> booking-service (PAID/CANCELLED + trả ghế)
-                             --> notification-service (gửi email vé cho người đặt)
-```
-
-Quy ước API: các endpoint dạng verb-path dưới gateway `/api/**` (ví dụ `POST /api/createBooking`); endpoint nội bộ `/internal/**` chỉ dành cho giao tiếp giữa các service.
-
-## Các service
-
-| Service | Port | Domain | Trách nhiệm chính |
-| --- | ---: | --- | --- |
-| api-gateway | 8080 | — | Router `/api/**` đến từng service, CORS cho frontend |
-| venue-service | 8083 | Cinema, Room, Seat | CRUD rạp/phòng/ghế; expose `/internal/rooms/**` |
-| movie-service | 8081 | Movie, Genre, Showtime, ShowtimeSeat | CRUD phim/suất chiếu; tồn kho ghế phát sinh theo tương tác (giữ/nhả/chốt mới sinh bản ghi); giữ/trả/chốt ghế cho booking |
-| booking-service | 8082 | Booking, BookingDetail | Saga orchestrator-lite: kiểm user/suất/phòng, chốt ghế, tạo Booking PENDING; consume `payment.completed` |
-| user-service | 8084 | User, Auth | CRUD người dùng; đăng ký/đăng nhập JWT (`/api/auth/**`); expose `/internal/users/{id}/exists` |
-| payment-service | 8086 | Payment | Tạo QR SePay, lưu lịch sử vào `payments` (PENDING/SUCCESS/FAILED), chống trùng webhook, publish `payment.completed` |
-| notification-service | 8087 | Notification | Consume `payment.completed`, gửi email xác nhận vé cho người đặt |
-
-## Cấu trúc repository
-
-```
-movie-booking-system/
-├── api-gateway/            # Gateway :8080
-├── venue-service/          # Cinema/Room/Seat :8083
-├── movie-service/          # Movie/Genre/Showtime/ShowtimeSeat :8081
-├── booking-service/        # Booking + Saga-lite :8082
-├── user-service/           # User :8084
-├── payment-service/        # Payment + lịch sử giao dịch :8086
-├── database/migrations/    # Migration SQL (payments + index/ràng buộc)
-├── notification-service/   # Notification :8087
-├── common/                 # DTO/event/exception dùng chung
-├── frontend-react/         # Giao diện React + Vite (:5173, proxy /api/**)
-├── docker-compose.yml      # File compose duy nhất: RabbitMQ + Eureka + 7 service Java + frontend
-├── Dockerfile              # Build chung 1 image chứa 7 jar backend
-├── frontend-react/Dockerfile  # Build React + Nginx (proxy /api → gateway)
-├── postman_collection_v3.json  # Bộ kiểm thử E2E qua gateway :8080
-└── pom.xml                 # Parent pom
-```
-
-## Cài đặt & chạy bằng Docker (khuyến nghị)
-
-Chỉ cần cài Docker Desktop (Windows/macOS) hoặc Docker Engine + Compose plugin (Linux), kèm internet. Không cần JDK, Maven hay Node — database là Supabase chung của nhóm đã cấu hình sẵn.
+### Cài đặt
 
 ```bash
 git clone https://github.com/LeQuangHieu281206/movie-booking-system.git
 cd movie-booking-system
+cp .env.example .env      # rồi điền các biến bắt buộc, xem mục Cấu hình môi trường
 docker compose up -d --build
 ```
 
-- Lần đầu build khoảng 3–6 phút (Maven + npm trong Docker), các lần sau dùng cache.
-- Mở http://localhost:5173 để dùng hệ thống.
-- Gateway: http://localhost:9080 · RabbitMQ UI: http://localhost:15673 (guest/guest) · Eureka: http://localhost:9761.
-- Cổng host đặt lệch khỏi project cũ (`ptpmhdv-nhom8-movie_system` đang giữ 8080/8761/5672/15672) để **hai project chạy song song được**. Đổi lại khi cần bằng biến trong `.env`:
+Lần đầu build khoảng 3–6 phút, các lần sau dùng lại cache. Mở http://localhost:5173.
+
+| Thành phần | Địa chỉ |
+| --- | --- |
+| Giao diện | http://localhost:5173 |
+| API Gateway | http://localhost:9080 |
+| Eureka | http://localhost:9761 |
+| RabbitMQ UI | http://localhost:15673 (guest/guest) |
+| Swagger UI | http://localhost:9080/swagger-ui.html |
+
+Cổng publish ra máy host đặt lệch khỏi cổng gốc để chạy song song với project khác; đổi
+bằng `GATEWAY_PORT`, `EUREKA_PORT`, `RABBITMQ_AMQP_PORT`, `RABBITMQ_UI_PORT`, `FRONTEND_PORT`
+trong `.env`. Bên trong Docker các service vẫn nói chuyện qua cổng gốc.
+
+### Chạy riêng từng service khi phát triển
 
 ```bash
-GATEWAY_PORT=8080          # mặc định 9080
-EUREKA_PORT=8761           # mặc định 9761
-RABBITMQ_AMQP_PORT=5672    # mặc định 5673
-RABBITMQ_UI_PORT=15672     # mặc định 15673
-FRONTEND_PORT=5173         # mặc định 5173 (không trùng)
+docker compose up -d rabbitmq eureka-server   # hạ tầng tối thiểu
+mvn -DskipTests install                       # build 9 module backend
+mvn -pl movie-service spring-boot:run         # lặp lại cho service cần debug
+cd frontend-react && npm install && npm run dev
 ```
 
-- Bên trong Docker, các service vẫn nói chuyện qua cổng gốc (gateway `:8080`, eureka `:8761`), các biến trên chỉ đổi cổng publish ra máy host.
-
-### Chạy song song với project cũ (`ptpmhdv-nhom8-movie_system`)
-
-Cổng host đã tách đôi nên **cả hai stack bật cùng lúc được**:
-
-| Thứ | Project cũ `ptpmhdv` | Project này `ttcsn` |
-| --- | --- | --- |
-| Frontend | — | **5173** |
-| API Gateway | 8080 | **9080** |
-| Eureka | 8761 | **9761** |
-| user-service | 8081 | không publish |
-| booking-service | 8082 | không publish |
-| movie-service | 8083 / 8093 (2 instance) | không publish |
-| payment-service | 8084 | không publish |
-| auth-service | 8085 | không publish |
-| RabbitMQ AMQP / UI | 5672 / 15672 | **5673 / 15673** |
-| Redis | 6379 | không dùng |
-
-Mặc định của compose dựa vào biến trong `.env`, nên cần dùng cổng 8080 cho project này thì set `GATEWAY_PORT=8080` (và tắt stack cũ trước).
-- Lệnh hữu ích: `docker compose logs -f api-gateway` (xem log) · `docker compose stop` (dừng giữ container) · `docker compose down` (dừng + xoá container, thêm `-v` để xoá dữ liệu RabbitMQ).
-- Muốn đổi `JWT_SECRET`/`INTERNAL_TOKEN` (production): tạo file `.env` cạnh `docker-compose.yml` rồi `docker compose up -d` lại — gateway và user-service phải dùng cùng `JWT_SECRET`. Muốn dùng DB khác Supabase, thêm `SPRING_DATASOURCE_URL/USERNAME/PASSWORD` vào `.env`.
-
-### Build lại nhanh, không build lại khi không cần
-
-Image backend dùng một Dockerfile chung cho cả 8 service (~180 MB thay vì ~614 MB trước đây):
-jar được bung ra, thư viện trùng nội dung chỉ giữ **một bản** trong `/app/store`, mỗi service
-vẫn có `/app/<service>/lib/*` là symlink tới store đó (nên classpath từng service không bị lẫn
-thư viện của service khác). Maven dùng BuildKit cache `~/.m2` và layer `pom.xml` riêng, nên:
-
-| Việc làm | Thời gian | Ghi chú |
-| --- | --- | --- |
-| Sửa 1 file `.java` rồi `docker compose up -d --build` | ~10 giây | chỉ layer `mvn package` + bung jar chạy lại |
-| Build sạch (`--no-cache`) | 3–6 phút | tải lại toàn bộ dependency |
-| Không sửa code, chỉ cần chạy lại | `docker compose start` / `docker compose restart <service>` | không build, không tạo lại container |
-| Đã có image, chỉ tạo lại container | `docker compose up -d --no-build` | bỏ qua bước build (compose mặc định **có** build) |
-
-Đừng dùng `docker compose up -d --build` theo thói quen: `--build` kiểm tra lại image mỗi lần.
-
-### Tinh chỉnh mặc định cho máy dev
-
-Các biến dưới đây nằm trong `x-common-env` của `docker-compose.yml`, override được qua `.env`:
-
-| Biến | Mặc định | Tác dụng |
-| --- | --- | --- |
-| `JAVA_TOOL_OPTIONS` | `-XX:MaxRAMPercentage=60 -XX:TieredStopAtLevel=1 -XX:+UseSerialGC -Xshare:auto` | boot nhanh hơn ~15% (C1 thay vì C2, GC tuần tự cho heap nhỏ) |
-| `SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE` | `1` | không mở sẵn 10 connection tới Supabase (remote) lúc khởi động |
-| `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE` | `5` | đủ cho dev, giảm tải pooler |
-| `SPRING_JPA_PROPERTIES_HIBERNATE_TEMP_USE_JDBC_METADATA_DEFAULTS` | `false` | bỏ 1 round-trip lấy JDBC metadata; an toàn vì mỗi service đã khai báo `hibernate.dialect` |
-| `SPRING_JPA_HIBERNATE_DDL_AUTO` | `none` | bỏ bước validate schema lúc boot (-1,65s/service); lỗi mapping chỉ lộ khi query |
-| `SPRING_DATA_JPA_REPOSITORIES_BOOTSTRAP_MODE` | `lazy` | khởi tạo repository theo nhu cầu (-1,59s/service); request đầu chậm thêm ~0,2-0,5s |
-
-Đo trên user-service (một mình, máy này): 16,0s → 13,7s (JVM flags) → 12,35s (Hikari) →
-**9,11s** (thêm 2 biến JPA). Chạy 4 service cùng lúc trong compose: ~10,9s/service.
-
-Production nên bỏ `TieredStopAtLevel=1` và `SerialGC` (chỉ nhanh lúc boot, chậm lúc chạy),
-và đặt lại `SPRING_JPA_HIBERNATE_DDL_AUTO=validate` (bắt lỗi mapping ngay khi boot) cùng
-`SPRING_DATA_JPA_REPOSITORIES_BOOTSTRAP_MODE=default` trong `.env`: `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75`.
-
-### Email xác nhận vé
-
-Khi thanh toán thành công, `payment-service` publish `payment.completed` → `notification-service`
-lấy email người đặt từ `user-service` (`GET /internal/users/{id}/contact`) rồi gửi mail
-"Xác nhận thanh toán vé" kèm mã đơn, số tiền, thời điểm thanh toán.
-
-- Bắt buộc cấu hình SMTP: không đặt `MAIL_HOST` thì mail không được gửi (chỉ ghi log).
-  Thêm vào `.env` (xem mẫu trong `.env.example`):
-
-```bash
-MAIL_HOST=smtp.gmail.com
-MAIL_PORT=587
-MAIL_USERNAME=your-account@gmail.com
-MAIL_PASSWORD=app-password-16-ky-tu   # App Password, bật 2FA trước
-MAIL_SMTP_AUTH=true
-MAIL_SMTP_STARTTLS=true
-MAIL_FROM=your-account@gmail.com
-```
-
-rồi `docker compose up -d --force-recreate notification-service` (compose chỉ đọc `.env`
-lúc tạo container).
-
-- Mail chỉ gửi khi event `SUCCESS`; event `FAILED` chỉ log. Nếu SMTP chưa cấu hình hoặc lỗi,
-  listener vẫn hoàn tất (không redeliver vô hạn), chỉ ghi log cảnh báo.
-- `MAIL_ENABLED=false` để tắt hoàn toàn.
-- Tuỳ chọn: `MAIL_SUPPORT_CONTACT="email hotro@cineroom.vn hoặc 1900 1234"` để in thêm câu
-  liên hệ hỗ trợ trong mail (bỏ trống thì không hiện).
+Nếu gateway không ở cổng 9080, tạo `frontend-react/.env.local` với
+`BACKEND_URL=http://localhost:<cổng>`.
 
 ### Áp migration database
-
-Schema hiện tại cần bảng `payments`, các PostgreSQL enum cho cột trạng thái, và một số index/ràng buộc mới. Chạy một lần trên Supabase (SQL Editor hoặc psql):
 
 ```bash
 psql "$SUPABASE_DB_URL" -f database/migrations/001_payments_and_hardening.sql
@@ -209,35 +187,154 @@ psql "$SUPABASE_DB_URL" -f database/migrations/002_enums_and_text.sql
 psql "$SUPABASE_DB_URL" -f database/migrations/003_phone_varchar12.sql
 ```
 
-Script idempotent, chạy lại không lỗi. Sau khi áp migration, khởi động lại các service backend.
+Các script idempotent nên chạy lại không lỗi. Xem thêm `database/migrations/004..006`
+(Google OAuth, enum cột trạng thái, phim hot). Sau khi áp migration, khởi động lại backend.
 
-## Chạy riêng từng service khi phát triển (tuỳ chọn)
+## Cấu hình môi trường
 
-Không còn script `.sh`: hạ tầng dùng compose, code Java chạy bằng IDE hoặc Maven.
-Yêu cầu JDK 21 + Maven, Node.js ≥ 20.19 (hoặc ≥ 22.12).
+Chép `.env.example` thành `.env`; compose chỉ đọc `.env` lúc tạo container nên sửa xong phải
+`docker compose up -d --force-recreate <service>`.
+
+| Biến | Bắt buộc | Mô tả |
+| --- | :---: | --- |
+| `JWT_SECRET` | ✔ | Khoá ký JWT HS256, ≥ 32 ký tự. **Gateway và user-service phải dùng cùng giá trị**, lệch nhau sẽ ra lỗi "Bạn cần đăng nhập để tiếp tục" dù đã đăng nhập |
+| `INTERNAL_TOKEN` | ✔ | Token cho lời gọi nội bộ gateway → service, ≥ 32 ký tự, không lộ ra client |
+| `SEPAY_WEBHOOK_API_KEY` | ✔ | API key xác thực webhook; endpoint nhận `Authorization: Apikey\|Bearer <key>` và `X-Secret-Key` |
+| `SEPAY_BANK_NAME` | ✔ | Mã ngân hàng nhận tiền, ví dụ `MBBank` |
+| `SEPAY_ACCOUNT_NUMBER` | ✔ | Số tài khoản nhận tiền |
+| `SEPAY_ACCOUNT_NAME` | | Tên chủ tài khoản hiện trên trang thanh toán; trống thì ẩn hàng đó |
+| `SEPAY_BOOKING_PREFIX` | | Tiền tố mã đơn trong nội dung chuyển khoản, mặc định `DH` |
+| `SPRING_DATASOURCE_URL` / `_USERNAME` / `_PASSWORD` | ✔ | Kết nối Supabase. Biến môi trường sẽ đè giá trị đang khai báo trong `application.yml` / `application.properties` của từng service — nên đặt trong `.env` và bỏ giá trị khỏi file cấu hình trước khi public repo |
+| `GOOGLE_CLIENT_ID` | | Client ID cho backend kiểm tra token Google |
+| `VITE_GOOGLE_CLIENT_ID` | | Cùng Client ID đó cho bản build frontend (đọc lúc build) |
+| `CORS_ALLOWED_ORIGINS` | | Origin được gọi API, mặc định `http://localhost:*`; production đặt domain thật |
+| `MAIL_ENABLED` | | `false` để tắt hoàn toàn việc gửi mail |
+| `MAIL_HOST` / `MAIL_PORT` / `MAIL_USERNAME` / `MAIL_PASSWORD` | | SMTP; thiếu `MAIL_HOST` thì mail chỉ được ghi log |
+| `MAIL_SMTP_AUTH` / `MAIL_SMTP_STARTTLS` / `MAIL_FROM` / `MAIL_FROM_NAME` | | Cấu hình SMTP còn lại |
+| `GATEWAY_PORT` / `EUREKA_PORT` / `RABBITMQ_AMQP_PORT` / `RABBITMQ_UI_PORT` / `FRONTEND_PORT` | | Cổng publish ra máy host |
+
+Sinh khoá nhanh:
 
 ```bash
-docker compose up -d rabbitmq eureka-server   # hạ tầng tối thiểu
-mvn -DskipTests install                       # build 8 module backend
-mvn -pl movie-service spring-boot:run         # chạy service cần debug, lặp lại cho service khác
-cd frontend-react && npm install && npm run dev
+openssl rand -base64 48   # JWT_SECRET
+openssl rand -hex 32      # INTERNAL_TOKEN, SEPAY_WEBHOOK_API_KEY
 ```
 
-Đợi ~45 giây rồi mở http://localhost:5173. Nếu gateway không ở cổng 9080, tạo `frontend-react/.env.local` với `BACKEND_URL=http://localhost:<cổng>`.
+Mặc định cho máy dev nằm trong `x-common-env` của `docker-compose.yml` (Hikari pool nhỏ,
+`ddl-auto: none`, repository khởi tạo lazy) để boot nhanh và không mở nhiều connection tới
+Supabase từ xa. Production nên đặt lại `SPRING_JPA_HIBERNATE_DDL_AUTO=validate` và bỏ
+`-XX:TieredStopAtLevel=1` trong `JAVA_TOOL_OPTIONS`.
 
-Chạy thành công khi: trang hiển thị phim đang chiếu (có poster), bấm vào phim thấy lịch chiếu, chọn suất thấy sơ đồ ghế.
+## Cấu trúc thư mục
 
-## Phạm vi chức năng
+```
+movie-booking-system/
+├── api-gateway/          # Định tuyến /api/**, xác thực JWT, rule phân quyền, CORS
+├── user-service/         # Tài khoản, đăng nhập (JWT, Google), hồ sơ
+├── movie-service/        # Phim, thể loại, suất chiếu, tồn kho ghế
+├── venue-service/        # Rạp, phòng chiếu, ghế
+├── booking-service/      # Đơn vé, chi tiết vé, job hết hạn đơn
+├── payment-service/      # QR SePay, webhook, lịch sử giao dịch, phát sự kiện
+├── notification-service/ # Gửi email vé
+├── eureka-server/        # Service registry
+├── common/               # DTO, event, exception, dialect dùng chung
+├── frontend-react/       # React 19 + Vite; src/pages, src/components, src/styles, tests/
+├── database/migrations/  # SQL migration cho Supabase
+├── deploy/               # docker-compose.prod.yml, cấu hình Cloudflare Tunnel, hướng dẫn deploy
+├── postman/              # Collection + môi trường kiểm thử E2E
+├── docs/                 # Báo cáo, sơ đồ lớp, ghi chú kiểm thử
+├── Dockerfile            # Một image cho cả 7 service backend (jar bung, thư viện dùng chung)
+├── docker-compose.yml    # Stack dev: RabbitMQ, Eureka, 7 service, frontend
+└── pom.xml               # Parent pom quản lý version
+```
 
-- [x] CRUD rạp/phòng/ghế (venue) + CRUD phim/thể loại/suất chiếu (movie)
-- [x] Tồn kho ghế-theo-suất phát sinh theo tương tác: chọn ghế → `HOLDING` (giữ 10 phút qua `hold_until`), chốt vé → `BOOKED`, quá hạn tự coi như trống
-- [x] Đặt vé Saga-lite: giữ/chốt ghế, Booking PENDING, chi tiết vé
-- [x] Thanh toán SePay: tạo QR + lưu `payments`, webhook idempotent, đối soát số tiền, publish event → Booking `PAID/CANCELLED` + trả ghế (bù trừ); đặt trùng ghế trả 409
-- [x] Giao diện React: duyệt phim, lịch chiếu, chọn ghế, đặt vé, vé của tôi
-- [x] Xác thực JWT (đăng ký/đăng nhập, refresh token ở user-service)
-- [ ] Cổng thanh toán thật, kiểm thử tự động + OpenAPI
+## Tài liệu API
 
-## Nhóm thực hiện
+Mọi request đi qua gateway tại `http://localhost:9080/api/...`. Endpoint cần đăng nhập gửi
+`Authorization: Bearer <accessToken>`.
+
+**Swagger UI**: http://localhost:9080/swagger-ui.html — một trang gộp spec của 5 service
+(user, movie, venue, booking, payment), đổi service ở ô chọn phía trên. Bấm **Authorize**
+rồi dán access token lấy từ `POST /api/auth/login` để gọi thử endpoint cần đăng nhập.
+Spec thô của từng service nằm ở `/api-docs/<tên-service>`, hoặc `/v3/api-docs` khi chạy
+riêng service đó ở cổng 808x. Tắt khi không muốn công khai tài liệu:
+`SPRINGDOC_API_DOCS_ENABLED=false` và `SPRINGDOC_SWAGGER_UI_ENABLED=false`.
+
+| Nhóm | Method & đường dẫn | Mô tả |
+| --- | --- | --- |
+| Xác thực | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/google` | Đăng ký, đăng nhập, làm mới token, đăng nhập Google |
+| Tài khoản | `GET/PUT /api/users/me`, `PUT /api/users/me/password` | Xem và sửa hồ sơ, đổi mật khẩu |
+| Phim | `GET /api/getMovies`, `GET /api/searchMovies`, `GET /api/getMovieById` | Danh sách, tìm kiếm, chi tiết |
+| Phim (admin) | `POST /api/createMovie`, `PUT /api/updateMovie`, `DELETE /api/deleteMovie`, `PUT /api/setHotMovies` | CRUD và xếp hạng phim hot |
+| Thể loại | `GET /api/getGenres`, `POST /api/createGenre`, `PUT /api/updateGenre`, `DELETE /api/deleteGenre` | CRUD thể loại |
+| Suất chiếu | `GET /api/getShowtimes`, `GET /api/getShowtimeById`, `POST /api/createShowtime`, `PUT /api/updateShowtime`, `DELETE /api/deleteShowtime` | Lịch chiếu |
+| Ghế theo suất | `GET /api/getShowtimeSeats`, `POST /api/holdShowtimeSeat`, `POST /api/releaseShowtimeSeat` | Sơ đồ ghế, giữ và nhả ghế |
+| Rạp / phòng | `GET /api/getCinemas`, `GET /api/getCities`, `GET /api/getCinemasByCity`, `GET /api/getRooms`, `GET /api/getSeatsByRoomId` | Dữ liệu chọn rạp, phòng, ghế |
+| Rạp / phòng (admin) | `POST /api/createCinema`, `PUT /api/updateCinema`, `DELETE /api/deleteCinema` (tương tự cho room, seat) | CRUD |
+| Đặt vé | `POST /api/createBooking` | Tạo đơn PENDING và giữ ghế 10 phút |
+| Đơn vé | `GET /api/getBookingById`, `GET /api/getBookingsByUserId`, `GET /api/getBookings`, `GET /api/getBookingStats` | Tra cứu, thống kê |
+| Huỷ / xác nhận | `PUT /api/updateBooking`, `POST /api/confirmCashPayment` | Huỷ đơn (trả ghế), xác nhận thu tiền mặt |
+| Thanh toán | `POST /api/createPayment`, `GET /api/getPayments/booking/{bookingId}` | Tạo QR SePay, lịch sử giao dịch của đơn |
+| Webhook | `POST /api/sepayWebhook` | Ngân hàng gọi vào; xác thực bằng API key, không dùng JWT |
+
+Bộ kiểm thử Postman nằm trong `postman/`: import `Chuong6_TestCase_API.postman_collection.json`
+cùng `local.postman_environment.json` rồi đặt `baseUrl`. Bảng trên là nguồn tham chiếu API hiện tại.
+
+## Kiểm thử
+
+```bash
+mvn test                      # 118 test backend
+cd frontend-react && npm test # 70 test logic frontend (node --test)
+```
+
+- Backend: JUnit 5 + Mockito cho service, controller, scheduler và filter của gateway.
+- Frontend: test thuần JS cho luồng đặt vé, chọn ghế, phân trang, định dạng tiền và gọi API.
+- E2E: Postman collection chạy qua gateway thật; `postman/case_table.md` là bảng case tương ứng.
+
+Luồng thanh toán chỉ kiểm thử được trọn vẹn khi có webhook hoặc gọi lại webhook bằng tay:
+
+```bash
+curl -X POST http://localhost:9080/api/sepayWebhook \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Apikey <SEPAY_WEBHOOK_API_KEY>' \
+  -d '{"id":1,"transferType":"in","transferAmount":90000,"content":"DH<bookingId>"}'
+```
+
+## Triển khai
+
+Bản production dùng `deploy/docker-compose.prod.yml` (thêm `restart: unless-stopped`,
+`cloudflared`) và hướng dẫn chi tiết trong `deploy/README.md`:
+
+```bash
+docker compose --env-file deploy/.env -f deploy/docker-compose.prod.yml up -d --build
+```
+
+1. Tạo tunnel Cloudflare, trỏ hostname (ví dụ `cineroom.id.vn`) về `frontend:80`
+2. Điền `deploy/.env`; `VITE_GOOGLE_CLIENT_ID` phải có **trước khi build** vì Vite nhúng lúc build
+3. Khai báo webhook SePay: URL `https://<domain>/api/sepayWebhook`, chọn **API Key**, bật
+   "Dùng để xác thực thanh toán", để trống bộ lọc mã thanh toán để giao dịch gõ sai nội dung
+   vẫn về hệ thống mà đối soát tay
+4. Kiểm tra sau deploy: đăng nhập, đặt vé, gửi webhook thử, xem log `docker compose logs -f`
+
+**Ghi chú vận hành**
+
+- `docker compose up -d --build` chỉ nên dùng khi vừa sửa code; sửa 1 file Java ≈ 10 giây nhờ
+  layer Maven cache, build sạch 3–6 phút
+- Đổi biến trong `x-common-env` sẽ tạo lại toàn bộ container backend, mất ~1 phút để Eureka
+  đăng ký lại; trong khoảng đó có thể gặp lỗi `No servers available for service`
+- Đơn PENDING quá `pending-expiry-minutes` (15 phút) bị job huỷ và trả ghế; job chạy mỗi 60 giây
+- Đổi `JWT_SECRET` phải tạo lại cả gateway và user-service, nếu không mọi request trả 401
+
+## Đóng góp
+
+1. Fork repo và tạo nhánh theo việc đang làm: `feature/<mô-tả>`, `fix/<mô-tả>`
+2. Commit theo Conventional Commits, viết tiếng Việt, mỗi commit một thay đổi logic
+3. Chạy `mvn test` và `npm test` trước khi mở Pull Request
+4. Mở Pull Request vào `feature/integration-test`, mô tả thay đổi và cách kiểm tra
+
+Cách viết code và giới hạn từng service nằm trong `DESIGN.md`.
+
+## Liên hệ
 
 Nhóm 8 — đồ án môn học.
 
@@ -248,3 +345,5 @@ Nhóm 8 — đồ án môn học.
 | 3 | Vi Tiến Thành | Thành viên |
 | 4 | Hoàng Phúc Giáp | Thành viên |
 | 5 | Nguyễn Đình Phú | Thành viên |
+
+GitHub: [LeQuangHieu281206/movie-booking-system](https://github.com/LeQuangHieu281206/movie-booking-system)
