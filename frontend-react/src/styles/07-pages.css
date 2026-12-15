@@ -211,6 +211,84 @@ body {
   border-color: var(--primary-strong);
   background: var(--surface-2);
 }
+/* Hệ thống tự tạo mã QR sau khi vé được xác nhận: khung chờ trong lúc tạo, và
+   lời mời thử lại nếu dịch vụ thanh toán không phản hồi. */
+.sepay-auto {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 280px;
+  justify-content: center;
+  margin: 12px 0;
+  padding: 18px;
+  border: 1px dashed var(--line);
+  border-radius: 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.sepay-auto.failed {
+  flex-direction: column;
+  min-height: 0;
+  border-color: var(--danger);
+  color: var(--danger);
+  text-align: center;
+}
+/* Webhook SePay đã báo PAID: thay chỗ QR bằng dấu xác nhận trong lúc chờ
+   lượt chuyển trang sang Vé của tôi. */
+.sepay-paid {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 26px 18px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  animation: sepay-paid-in var(--duration-medium) var(--ease-smooth-out) both;
+}
+.sepay-paid-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: var(--green);
+  color: #fff;
+}
+.sepay-paid-mark svg {
+  stroke-width: 2.6;
+}
+.sepay-paid > strong {
+  font-size: 17px;
+}
+.sepay-paid > p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sepay-live-pill.done {
+  margin-top: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.sepay-live-pill.done .spinner {
+  width: 13px;
+  height: 13px;
+  border-width: 2px;
+}
+@keyframes sepay-paid-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--distance-base)) scale(var(--scale-large));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sepay-paid {
+    animation: none;
+  }
+}
 @media (max-width: 680px) {
   .sepay-checkout-grid {
     grid-template-columns: 1fr;

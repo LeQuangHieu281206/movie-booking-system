@@ -138,10 +138,12 @@ export function Button({
   children,
   primary = false,
   className = "",
+  ref,
   ...props
 }) {
   return (
     <button
+      ref={ref}
       className={`button ${primary ? "primary" : ""} ${className}`}
       {...props}
     >
@@ -173,10 +175,10 @@ export function LoadMore({
     </div>
   );
 }
-export function Empty({ title = "Chưa có dữ liệu", children }) {
+export function Empty({ icon = "ticket", title = "Chưa có dữ liệu", children }) {
   return (
     <div className="empty">
-      <Icon name="ticket" size={36} />
+      <Icon name={icon} size={36} />
       <h3>{title}</h3>
       {children && <p>{children}</p>}
     </div>

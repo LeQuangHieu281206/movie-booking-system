@@ -176,6 +176,15 @@ function TicketList({ api, user, movies, revision }) {
                         [latest.bookingId]: latest,
                       }))
                     }
+                    // Vé vừa thanh toán xong: cập nhật tại chỗ và mở sẵn chi
+                    // tiết để thấy vé ở trạng thái Đã thanh toán khi trang
+                    // chuyển sang đây. Không tải lại danh sách: `reload` xoá vé
+                    // đi rồi hiện khung chờ trong lúc lượt chuyển trang đang
+                    // chụp hình.
+                    onTickets={() => {
+                      setUpdates({ [booking.bookingId]: booking });
+                      setExpanded(booking.bookingId);
+                    }}
                   />
                 )}
               </article>

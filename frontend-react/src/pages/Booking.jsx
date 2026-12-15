@@ -292,6 +292,7 @@ export default function Booking({
                     booking={booking}
                     onUpdate={setBooking}
                     onBusy={setBusy}
+                    onTickets={onTickets}
                   />
                 </>
               )}
