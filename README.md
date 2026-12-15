@@ -9,8 +9,23 @@ lập sau một API Gateway, giao tiếp đồng bộ qua OpenFeign và bất đ
 đơn nằm ở service đặt vé, tiền nằm ở service thanh toán — ba nơi này chỉ đồng bộ qua sự kiện
 `payment.completed`, nhờ vậy webhook thanh toán lặp lại vẫn không sinh vé trùng.
 
+## Bản chạy trực tuyến
+
+Hệ thống đã được triển khai và dùng được ngay, không cần cài đặt:
+
+**https://cineroom.id.vn**
+
+Đăng ký tài khoản ở trang chủ rồi đặt vé thử: chọn phim → suất chiếu → ghế → thanh toán QR.
+API công khai cùng domain tại `https://cineroom.id.vn/api/...` (ví dụ
+`/api/getMovies`), Swagger UI ở `https://cineroom.id.vn/swagger-ui.html`.
+
+Bản chạy này dựng bằng `deploy/docker-compose.prod.yml` + Cloudflare Tunnel trên một máy
+cá nhân, nên có thể tạm không truy cập được khi máy tắt hoặc mất mạng. Cách dựng lại:
+[Triển khai](#triển-khai) và [docs/guides/deployment.md](docs/guides/deployment.md).
+
 ## Mục lục
 
+- [Bản chạy trực tuyến](#bản-chạy-trực-tuyến)
 - [Giới thiệu](#giới-thiệu)
 - [Tính năng](#tính-năng)
 - [Kiến trúc hệ thống](#kiến-trúc-hệ-thống)
@@ -320,6 +335,10 @@ curl -X POST http://localhost:9080/api/sepayWebhook \
 ```
 
 ## Triển khai
+
+Bản đang chạy công khai: **https://cineroom.id.vn** (Cloudflare Tunnel trỏ về máy chạy
+`deploy/docker-compose.prod.yml`). Chi tiết cách dựng lại và vận hành ở
+[docs/guides/deployment.md](docs/guides/deployment.md).
 
 Bản production dùng `deploy/docker-compose.prod.yml` (thêm `restart: unless-stopped`,
 `cloudflared`) và hướng dẫn chi tiết trong `deploy/README.md`:

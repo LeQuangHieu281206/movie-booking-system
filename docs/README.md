@@ -2,6 +2,10 @@
 
 Điểm vào duy nhất cho tài liệu. Mỗi thư mục trả lời một loại câu hỏi.
 
+**Bản chạy trực tuyến:** <https://cineroom.id.vn> — API cùng domain tại
+`https://cineroom.id.vn/api/...`, Swagger UI `https://cineroom.id.vn/swagger-ui.html`.
+Cách dựng lại: [guides/deployment.md](guides/deployment.md).
+
 | Thư mục | Trả lời câu hỏi | Đọc trước |
 | --- | --- | --- |
 | [architecture/](architecture/overview.md) | Hệ thống gồm những gì, vì sao tách service, quyết định thiết kế nào đã chốt | [overview.md](architecture/overview.md) |

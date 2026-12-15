@@ -1,5 +1,9 @@
 # Triển khai công khai
 
+Bản đang chạy: **https://cineroom.id.vn** — dựng theo Cách 1 dưới đây (Cloudflare Tunnel
+trỏ về máy cá nhân đang chạy `deploy/docker-compose.prod.yml`). Đổi domain thì sửa
+`CORS_ALLOWED_ORIGINS` và hostname của tunnel, không cần sửa mã.
+
 Có ba cách: Cloudflare Tunnel (trỏ internet về máy đang chạy Docker, không cần IP công
 khai), VPS có domain riêng, và các PaaS. Hướng dẫn chi tiết nhất cho Cloudflare Tunnel
 và checklist webhook nằm ở `deploy/README.md`; trang này tóm tắt để tra nhanh.
@@ -13,7 +17,7 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.prod.yml up -d --
 
 1. Cloudflare Zero Trust → **Networks → Tunnels → Create a tunnel** → copy `TUNNEL_TOKEN`.
 2. **Public Hostname**: subdomain `cineroom`, service **HTTP** → `frontend:80`.
-3. `CORS_ALLOWED_ORIGINS=https://cineroom.tenmien.com` (không có `/` cuối).
+3. `CORS_ALLOWED_ORIGINS=https://cineroom.id.vn` (không có `/` cuối).
 4. `VITE_GOOGLE_CLIENT_ID` phải có **trước khi build** vì được nhúng vào bundle lúc build;
    thêm origin thật vào Google Cloud Console.
 
@@ -34,8 +38,8 @@ docker logs cineroom-quick 2>&1 | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.c
 | 1 | Cài Docker + Compose trên VPS (`sudo systemctl enable docker`) |
 | 2 | Clone repo, tạo `deploy/.env` như cách 1 nhưng bỏ `TUNNEL_TOKEN` |
 | 3 | Chạy `docker compose --env-file deploy/.env -f deploy/docker-compose.prod.yml up -d --build` |
-| 4 | Dựng nginx/Caddy làm reverse proxy `https://cineroom.tenmien.com` → `127.0.0.1:5173`, xin chứng chỉ Let's Encrypt |
-| 5 | Đặt `CORS_ALLOWED_ORIGINS=https://cineroom.tenmien.com`, recreate gateway và frontend |
+| 4 | Dựng nginx/Caddy làm reverse proxy `https://cineroom.id.vn` → `127.0.0.1:5173`, xin chứng chỉ Let's Encrypt |
+| 5 | Đặt `CORS_ALLOWED_ORIGINS=https://cineroom.id.vn`, recreate gateway và frontend |
 
 Trong compose prod, `frontend` vẫn expose `5173` ra host; nếu chỉ muốn nginx nội bộ
 truy cập, bỏ khai báo `ports` của service `frontend` rồi proxy tới `frontend:80` trong
