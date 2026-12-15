@@ -434,6 +434,10 @@ public class BookingServiceImpl implements BookingService {
         if (booking.getStatus() == BookingStatus.PENDING) {
             seatReleaser.release(booking);
         }
+        // booking_details tham chiếu bookings bằng FK. Xoá chi tiết trước để Hibernate
+        // không flush một BookingDetail còn trỏ tới Booking vừa bị remove (500).
+        bookingDetailRepository.deleteAll(
+                bookingDetailRepository.findByBooking_BookingId(id));
         bookingRepository.delete(booking);
     }
 
