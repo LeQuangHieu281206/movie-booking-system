@@ -6,8 +6,8 @@ Bộ sưu tập ánh xạ 1-1 với bảng **kiểm thử tự động / kiểm 
 
 1. `docker compose up -d` ở thư mục gốc repo, đợi Eureka nhận đủ 7 service (~1 phút).
 2. Import 2 file:
-   - `postman/Chuong6_TestCase_API.postman_collection.json`
-   - `postman/local.postman_environment.json` → chọn environment này ở góc trên phải.
+   - `docs/api/postman-collection.json`
+   - `docs/api/postman-environment.json` → chọn environment này ở góc trên phải.
 3. Điền các biến môi trường:
 
 | Biến | Bắt buộc | Dùng cho |
@@ -30,8 +30,8 @@ UPDATE public.users SET role = 'ADMIN' WHERE email = 'admin@example.com';
 - **Newman** (CLI, sinh `postman/newman-report.json`):
 
 ```bash
-npx newman run postman/Chuong6_TestCase_API.postman_collection.json \
-  -e postman/local.postman_environment.json \
+npx newman run docs/api/postman-collection.json \
+  -e docs/api/postman-environment.json \
   --folder "Chương 6" --reporters cli,json --reporter-json-export postman/newman-report.json
 ```
 

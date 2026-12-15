@@ -1,0 +1,113 @@
+%%{init: {"theme":"default","themeVariables":{"fontSize":"13px"}}}%%
+erDiagram
+    users ||--o{ bookings : "dat ve"
+    cinemas ||--o{ rooms : "co phong"
+    rooms ||--o{ seats : "co ghe"
+    rooms ||--o{ showtimes : "chieu tai"
+    movies ||--o{ showtimes : "duoc chieu"
+    movies ||--o{ movie_genres : "gan"
+    genres ||--o{ movie_genres : "thuoc"
+    showtimes ||--o{ showtime_seats : "trang thai ghe"
+    seats ||--o{ showtime_seats : "theo suat"
+    showtimes ||--o{ bookings : "duoc dat"
+    bookings ||--o{ booking_details : "gom"
+    showtime_seats ||--o{ booking_details : "xac nhan"
+    bookings ||--o{ payments : "thanh toan"
+
+    users {
+        bigint user_id PK
+        text full_name
+        text email UK
+        text password_hash
+        varchar phone_number
+        user_role_enum role
+        varchar auth_provider
+        varchar google_id UK
+        timestamptz created_at
+    }
+    movies {
+        bigint movie_id PK
+        text title
+        smallint duration_minutes
+        age_restriction_enum age_restriction
+        movie_status_enum status
+        text director
+        text actors
+        smallint hot_rank
+    }
+    genres {
+        bigint genre_id PK
+        text name UK
+    }
+    movie_genres {
+        bigint movie_id PK
+        bigint genre_id PK
+    }
+    cinemas {
+        bigint cinema_id PK
+        text name
+        text address
+        text city
+        varchar phone_number
+    }
+    rooms {
+        bigint room_id PK
+        bigint cinema_id FK
+        text name
+        smallint total_seats
+        room_type_enum room_type
+    }
+    seats {
+        bigint seat_id PK
+        bigint room_id FK
+        text seat_row
+        smallint seat_number
+        seat_type_enum seat_type
+    }
+    showtimes {
+        bigint showtime_id PK
+        bigint movie_id FK
+        bigint room_id FK
+        timestamptz start_time
+        timestamptz end_time
+        numeric base_price
+        showtime_status_enum status
+    }
+    showtime_seats {
+        bigint showtime_seat_id PK
+        bigint showtime_id FK
+        bigint seat_id FK
+        seat_status_enum status
+        text hold_by
+        timestamptz hold_until
+    }
+    bookings {
+        bigint booking_id PK
+        bigint user_id FK
+        bigint showtime_id FK
+        text booking_code UK
+        numeric total_amount
+        booking_status_enum status
+        payment_method_enum payment_method
+        timestamptz booking_time
+    }
+    booking_details {
+        bigint booking_detail_id PK
+        bigint booking_id FK
+        bigint seat_id FK
+        bigint showtime_seat_id FK
+        numeric price
+    }
+    payments {
+        bigint payment_id PK
+        bigint booking_id
+        numeric amount
+        varchar currency
+        payment_status_enum status
+        varchar provider
+        text provider_txn_id UK
+        text reference_code
+        text qr_url
+        jsonb raw_payload
+        timestamptz paid_at
+    }

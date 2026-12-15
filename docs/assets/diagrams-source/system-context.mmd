@@ -1,0 +1,24 @@
+flowchart LR
+    khach["Khách hàng<br/>trình duyệt"]
+    admin["Quản trị viên<br/>trình duyệt"]
+    sepay["SePay<br/>cổng thanh toán"]
+    google["Google Identity<br/>đăng nhập"]
+    mail["SMTP<br/>hộp thư người dùng"]
+
+    subgraph system["CineRoom"]
+        fe["Frontend React"]
+        gw["API Gateway"]
+        svc["6 service nghiệp vụ"]
+        db[("PostgreSQL<br/>Supabase")]
+        mq[("RabbitMQ")]
+    end
+
+    khach -->|HTTPS| fe
+    admin -->|HTTPS| fe
+    fe -->|REST JSON| gw
+    gw --> svc
+    svc <--> db
+    svc <--> mq
+    sepay -->|webhook có API key| gw
+    gw -->|callback đăng nhập| google
+    svc -->|email vé| mail

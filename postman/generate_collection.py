@@ -2,10 +2,11 @@
 """Sinh collection Postman cho bảng 6.4-b (Chương 6) từ một nguồn duy nhất.
 
 Chạy: python3 postman/generate_collection.py
-Kết quả (ghi vào thư mục postman/):
-  Chuong6_TestCase_API.postman_collection.json   — Collection Runner / Newman
-  local.postman_environment.json                 — môi trường cần điền trước
-  Chuong6_TestCase_API.report.md                 — bảng đối chiếu test case để điền kết quả
+Kết quả:
+  docs/api/postman-collection.json   — Collection Runner / Newman
+  docs/api/postman-environment.json  — môi trường cần điền trước
+  docs/report/test-case-api-report.md — bảng đối chiếu test case để điền kết quả
+Nguồn bảng test case: postman/case_table.md
 
 Quy ước dữ liệu:
 - "setup" : script chạy trước request (Postman chạy folder-level prerequest trước
@@ -19,7 +20,9 @@ import json
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(os.path.dirname(HERE), "postman")
+ROOT = os.path.dirname(HERE)
+OUT = os.path.join(ROOT, "docs", "api")
+REPORT_DIR = os.path.join(ROOT, "docs", "report")
 COLLECTION_NAME = "TTCSN Nhóm 8 — Chương 6: Kiểm thử API (bảng 6.4-b)"
 
 # ============================================================================ JS helper
@@ -275,7 +278,7 @@ def login_request(prefix):
         method="POST", path="/api/auth/login", auth=None,
         setup='''
 guard(env("customerEmail") && env("customerPassword"),
-    "SKIP: chưa điền customerEmail/customerPassword trong environment (xem postman/local.postman_environment.json)");
+    "SKIP: chưa điền customerEmail/customerPassword trong environment (xem docs/api/postman-environment.json)");
 ''',
         body={"email": "{{customerEmail}}", "password": "{{customerPassword}}"},
         exec='''
@@ -731,7 +734,7 @@ pm.test("TC15 Path biến thể không bypass được quyền ADMIN", function 
         setup='prepare([], function () {});',
         requests=[dict(
             method="GET", path="/api/getShowtimeSeats", auth=None, query=[{"key": "showtimeId", "value": "{{showtimeId}}"}],
-            exec=open(os.path.join(OUT, "tc16_suggest_seats.js"), encoding="utf-8").read(),
+            exec=open(os.path.join(HERE, "tc16_suggest_seats.js"), encoding="utf-8").read(),
         )],
     ),
     dict(
@@ -925,25 +928,25 @@ def main():
         "info": {
             "_postman_id": "c6a1e4f2-0006-4000-8000-000000000006",
             "name": COLLECTION_NAME,
-            "description": open(os.path.join(OUT, "collection_description.md"), encoding="utf-8").read(),
+            "description": open(os.path.join(HERE, "collection_description.md"), encoding="utf-8").read(),
             "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
         },
         "item": [{"name": "Chương 6", "item": build(),
                   "description": "Chạy theo đúng thứ tự PRE0 → TC16. Mỗi folder = 1 test case."}],
         "variable": [{"key": k, "value": ""} for k in COLLECTION_VARS],
     }
-    with open(os.path.join(OUT, "Chuong6_TestCase_API.postman_collection.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(OUT, "postman-collection.json"), "w", encoding="utf-8") as f:
         json.dump(collection, f, ensure_ascii=False, indent=2)
         f.write("\n")
     # Không ghi đè environment đã có: người dùng điền email/mật khẩu thật vào đó.
-    env_path = os.path.join(OUT, "local.postman_environment.json")
+    env_path = os.path.join(OUT, "postman-environment.json")
     if not os.path.exists(env_path):
         with open(env_path, "w", encoding="utf-8") as f:
             json.dump(ENV, f, ensure_ascii=False, indent=2)
             f.write("\n")
 
-    table = open(os.path.join(OUT, "case_table.md"), encoding="utf-8").read().strip()
-    with open(os.path.join(OUT, "Chuong6_TestCase_API.report.md"), "w", encoding="utf-8") as f:
+    table = open(os.path.join(HERE, "case_table.md"), encoding="utf-8").read().strip()
+    with open(os.path.join(REPORT_DIR, "test-case-api-report.md"), "w", encoding="utf-8") as f:
         f.write("# Kết quả chạy Postman — Chương 6 (bảng 6.4-b)\n\n"
                 "Cột **Thực tế** điền sau khi chạy Postman Runner / Newman.\n\n"
                 + table.replace("| C6 |", "| C6 |") + "\n")

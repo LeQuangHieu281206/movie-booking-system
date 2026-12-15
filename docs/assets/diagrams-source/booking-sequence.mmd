@@ -1,0 +1,34 @@
+sequenceDiagram
+    autonumber
+    actor KH as Khách
+    participant FE as Frontend
+    participant GW as API Gateway
+    participant BS as booking-service
+    participant MS as movie-service
+    participant VS as venue-service
+    participant DB as PostgreSQL
+
+    KH->>FE: Chọn suất chiếu, chọn ghế A8
+    FE->>GW: GET /api/getShowtimeSeats?showtimeId
+    GW->>MS: chuyển tiếp (public)
+    MS->>DB: đọc showtime_seats + seats
+    MS-->>FE: danh sách ghế (không lộ holdBy)
+
+    KH->>FE: Nhấn "Tiếp tục"
+    FE->>GW: POST /api/createBooking {showtimeId, seatIds, paymentMethod}
+    GW->>BS: X-User-Id lấy từ JWT
+    BS->>MS: POST /internal/showtime-seats/hold
+    MS->>DB: INSERT ON CONFLICT (showtime_id, seat_id)<br/>status=HOLDING, hold_until=now()+10'
+    alt Ghế còn trống
+        DB-->>MS: showtime_seat_id
+        MS-->>BS: success
+        BS->>VS: POST /internal/seats/by-ids (lấy nhãn ghế)
+        VS-->>BS: SeatDto[]
+        BS->>DB: INSERT bookings (PENDING) + booking_details
+        BS-->>FE: 200 BookingResponse
+    else Ghế đã bị giữ
+        DB-->>MS: không có dòng
+        MS-->>BS: success=false, unavailableSeatIds
+        BS->>MS: release các ghế đã giữ được (bù trừ)
+        BS-->>FE: 409 Conflict
+    end

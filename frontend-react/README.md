@@ -99,7 +99,7 @@ npm.cmd run preview
 
 ## 5. Ba người cùng làm
 
-Đọc **[docs/PHAN-CONG-3-NGUOI.md](docs/PHAN-CONG-3-NGUOI.md)** trước khi sửa mã.
+Đọc **[phân công công việc](../docs/contributing/phan-cong.md)** trước khi sửa mã.
 
 | Phần | File chính | Người đề xuất |
 |---|---|---|
@@ -112,9 +112,9 @@ npm.cmd run preview
 
 ## 6. Tài liệu còn lại
 
-- [Hợp đồng API và các điểm cần phối hợp backend](docs/API-VA-GIOI-HAN.md)
-- [Checklist chạy thử trước khi nộp](docs/KIEM-THU-VA-NOP-BAI.md)
-- [Kết quả kiểm tra bản bàn giao](docs/KET-QUA-KIEM-TRA.md)
+- [Hợp đồng API và các điểm cần phối hợp backend](../docs/api/frontend-api-contract.md)
+- [Checklist chạy thử trước khi nộp](../docs/guides/nop-bai.md)
+- [Kết quả kiểm tra bản bàn giao](../docs/report/frontend/KET-QUA-KIEM-TRA.md)
 
 ## 7. Các giới hạn cần biết
 

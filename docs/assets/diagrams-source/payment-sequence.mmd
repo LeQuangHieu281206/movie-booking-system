@@ -1,0 +1,34 @@
+sequenceDiagram
+    autonumber
+    actor KH as Khách
+
+    participant FE as Frontend
+    participant PS as payment-service
+    participant SP as SePay
+    participant MQ as RabbitMQ
+    participant BS as booking-service
+    participant NS as notification-service
+
+    KH->>FE: Quét QR chuyển khoản
+    FE->>PS: POST /api/createPayment {bookingId}
+    PS->>BS: GET /internal/bookings/{bookingId}
+    BS-->>PS: booking (số tiền, mã DH…)
+    PS-->>FE: 201 {qrUrl}
+
+    KH->>SP: Chuyển khoản theo nội dung DH…
+    SP->>PS: POST /api/sepayWebhook (API key)
+    PS->>PS: kiểm key, đối chiếu mã đơn + số tiền,<br/>chống trùng provider_txn_id
+    alt Hợp lệ và chưa xử lý
+        PS->>PS: payments.status = SUCCESS
+        PS->>MQ: publish payment.completed (SUCCESS)
+    else Trùng provider_txn_id
+        PS-->>SP: 200 bỏ qua, không phát sự kiện
+    else Sai số tiền / đơn không PENDING
+        PS->>PS: payments.status = FAILED
+        PS->>MQ: publish payment.completed (FAILED)
+    end
+
+    MQ->>BS: payment.completed
+    BS->>BS: booking PAID hoặc CANCELLED + nhả ghế
+    MQ->>NS: payment.completed
+    NS->>NS: lấy liên hệ qua user-service, gửi email vé

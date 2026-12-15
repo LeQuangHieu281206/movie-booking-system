@@ -1,0 +1,35 @@
+flowchart TB
+    fe["frontend-react<br/>React 19 + Vite"]
+    gw["api-gateway :8080<br/>JWT · phân quyền · định tuyến"]
+    eureka["eureka-server :8761<br/>danh bạ dịch vụ"]
+    mq[("RabbitMQ<br/>payment.completed")]
+
+    subgraph business["Tầng nghiệp vụ"]
+        user["user-service"]
+        movie["movie-service"]
+        venue["venue-service"]
+        booking["booking-service"]
+        payment["payment-service"]
+        noti["notification-service"]
+    end
+
+    db[("PostgreSQL<br/>Supabase dùng chung")]
+
+    fe -->|REST| gw
+    gw --> user & movie & venue & booking & payment
+    eureka -.-> user & movie & venue & booking & payment & noti & gw
+
+    booking -->|OpenFeign: giữ/nhả ghế| movie
+    booking -->|OpenFeign: nhãn ghế| venue
+    payment -->|OpenFeign: đối chiếu đơn| booking
+    noti -->|OpenFeign: email người nhận| user
+
+    payment -->|publish| mq
+    mq -->|subscribe| booking
+    mq -->|subscribe| noti
+
+    user --> db
+    movie --> db
+    venue --> db
+    booking --> db
+    payment --> db

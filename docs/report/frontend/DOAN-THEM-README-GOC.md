@@ -24,10 +24,10 @@ npm.cmd run dev
 
 Mở <http://localhost:5173>. Mặc định proxy đến Gateway `http://localhost:8080`; nếu Gateway của máy bạn là cổng khác, cấu hình `BACKEND_URL` trong `.env.local`, rồi khởi động lại Vite. Các service domain vẫn dùng cổng cấu hình trong backend. Docker Compose chỉ khởi động hạ tầng, không tự chạy các Java service.
 
-- [Hướng dẫn chạy và cấu hình frontend](frontend-react/README.md)
-- [Phân công ba thành viên frontend](frontend-react/docs/PHAN-CONG-3-NGUOI.md)
-- [Hợp đồng API và giới hạn](frontend-react/docs/API-VA-GIOI-HAN.md)
-- [Checklist chạy thử, đóng góp và nộp bài](frontend-react/docs/KIEM-THU-VA-NOP-BAI.md)
+- [Hướng dẫn chạy và cấu hình frontend](../../../frontend-react/README.md)
+- [Phân công ba thành viên frontend](../../contributing/phan-cong.md)
+- [Hợp đồng API và giới hạn](../../api/frontend-api-contract.md)
+- [Checklist chạy thử, đóng góp và nộp bài](../../guides/nop-bai.md)
 
 Có hai chế độ dữ liệu: mẫu cục bộ và backend thật. Thanh toán hiện là mô phỏng, không thu tiền. Hồ sơ khách hàng theo userId chưa thay thế xác thực đăng nhập.
 

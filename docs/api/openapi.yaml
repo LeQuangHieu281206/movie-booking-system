@@ -1,0 +1,1245 @@
+openapi: 3.0.3
+info:
+  title: CineRoom API
+  version: "1.0"
+  description: |
+    API công khai của hệ thống đặt vé xem phim CineRoom, đi qua API Gateway.
+
+    - Gateway xác thực JWT và gắn `X-User-Id`, `X-User-Role`, `X-Internal-Token`
+      trước khi chuyển tiếp; client gửi các header này sẽ bị ghi đè.
+    - Endpoint `/internal/**` chỉ dùng service-to-service, không mở qua gateway.
+    - Lỗi trả về theo `ErrorResponse`. Danh sách mã lỗi: `docs/api/error-codes.md`.
+    - Chạy local: `http://localhost:9080` (Docker) hoặc `http://localhost:8080`
+      (chạy trực tiếp các service).
+servers:
+  - url: http://localhost:9080
+    description: Docker Compose
+  - url: http://localhost:8080
+    description: Chạy service trực tiếp
+
+tags:
+  - name: Auth
+    description: Đăng ký, đăng nhập, refresh token
+  - name: Users
+    description: Hồ sơ người dùng và quản trị người dùng
+  - name: Movies
+    description: Phim và thể loại
+  - name: Showtimes
+    description: Suất chiếu và trạng thái ghế theo suất
+  - name: Venues
+    description: Rạp, phòng chiếu, ghế
+  - name: Bookings
+    description: Đơn đặt vé, huỷ vé, thống kê
+  - name: Payments
+    description: Tạo QR và nhận webhook thanh toán
+
+security:
+  - bearerAuth: []
+
+paths:
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Đăng ký tài khoản khách hàng
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fullName, email, password]
+              properties:
+                fullName: { type: string, example: Nguyễn Văn A }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                phoneNumber: { type: string, maxLength: 12 }
+      responses:
+        "201":
+          description: Tạo tài khoản thành công
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Đăng nhập bằng email và mật khẩu
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200":
+          description: Trả cặp token và hồ sơ người dùng
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Lấy cặp token mới từ refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        "200":
+          description: Cặp token mới
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/auth/google:
+    post:
+      tags: [Auth]
+      summary: Đăng nhập bằng Google ID token
+      description: Tự tạo tài khoản với `auth_provider=GOOGLE` nếu email chưa tồn tại.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idToken]
+              properties:
+                idToken: { type: string }
+      responses:
+        "200":
+          description: Đăng nhập thành công
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/users/me:
+    get:
+      tags: [Users]
+      summary: Hồ sơ của người đang đăng nhập
+      responses:
+        "200":
+          description: Hồ sơ người dùng
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    put:
+      tags: [Users]
+      summary: Cập nhật hồ sơ cá nhân
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fullName: { type: string }
+                phoneNumber: { type: string, maxLength: 12 }
+      responses:
+        "200":
+          description: Hồ sơ sau cập nhật
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /api/users/me/password:
+    put:
+      tags: [Users]
+      summary: Đổi mật khẩu
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [newPassword]
+              properties:
+                currentPassword: { type: string }
+                newPassword: { type: string, minLength: 8, maxLength: 100 }
+      responses:
+        "204": { description: Đổi mật khẩu thành công }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /api/getUsers:
+    get:
+      tags: [Users]
+      summary: Danh sách người dùng (ADMIN)
+      responses:
+        "200":
+          description: Danh sách người dùng
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/User" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/getUserById:
+    get:
+      tags: [Users]
+      summary: Người dùng theo id (ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      responses:
+        "200":
+          description: Người dùng
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/createUser:
+    post:
+      tags: [Users]
+      summary: Tạo người dùng (ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fullName, email, password, role]
+              properties:
+                fullName: { type: string }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                phoneNumber: { type: string, maxLength: 12 }
+                role: { $ref: "#/components/schemas/UserRole" }
+      responses:
+        "200":
+          description: Người dùng đã tạo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /api/updateUser:
+    put:
+      tags: [Users]
+      summary: Cập nhật người dùng (ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fullName: { type: string }
+                password: { type: string, minLength: 8 }
+                phoneNumber: { type: string, maxLength: 12 }
+                role: { $ref: "#/components/schemas/UserRole" }
+      responses:
+        "200":
+          description: Người dùng sau cập nhật
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+
+  /api/deleteUser:
+    delete:
+      tags: [Users]
+      summary: Xoá người dùng (ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      responses:
+        "200": { description: Chuỗi "User deleted successfully" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ---------------------------------------------------------------- Movies
+  /api/getMovies:
+    get:
+      tags: [Movies]
+      summary: Danh sách phim, lọc theo trạng thái, thể loại, tên
+      security: []
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [UPCOMING, SHOWING, ENDED] }
+        - name: genreIds
+          in: query
+          schema: { type: array, items: { type: integer, format: int64 } }
+        - name: title
+          in: query
+          schema: { type: string }
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: Danh sách phim
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Movie" }
+
+  /api/searchMovies:
+    get:
+      tags: [Movies]
+      summary: Tìm phim theo từ khoá
+      security: []
+      parameters:
+        - name: keyword
+          in: query
+          required: true
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 6 }
+      responses:
+        "200":
+          description: Phim khớp từ khoá
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Movie" }
+
+  /api/getMovieById:
+    get:
+      tags: [Movies]
+      summary: Chi tiết phim
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      responses:
+        "200":
+          description: Chi tiết phim
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Movie" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/createMovie:
+    post:
+      tags: [Movies]
+      summary: Thêm phim (ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MovieRequest" }
+      responses:
+        "201":
+          description: Phim đã tạo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Movie" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /api/updateMovie:
+    put:
+      tags: [Movies]
+      summary: Cập nhật phim (ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MovieRequest" }
+      responses:
+        "200":
+          description: Phim sau cập nhật
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Movie" }
+
+  /api/deleteMovie:
+    delete:
+      tags: [Movies]
+      summary: Xoá phim (ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      responses:
+        "204": { description: Đã xoá }
+
+  /api/setHotMovies:
+    put:
+      tags: [Movies]
+      summary: Đặt danh sách phim hot (ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { type: integer, format: int64 }
+      responses:
+        "200": { description: Danh sách phim hot sau cập nhật }
+
+  /api/getGenres:
+    get:
+      tags: [Movies]
+      summary: Danh sách thể loại
+      security: []
+      responses:
+        "200":
+          description: Thể loại
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Genre" }
+
+  /api/getGenreById:
+    get:
+      tags: [Movies]
+      summary: Thể loại theo id
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      responses:
+        "200":
+          description: Thể loại
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Genre" }
+
+  /api/createGenre:
+    post:
+      tags: [Movies]
+      summary: Thêm thể loại (ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        "201":
+          description: Thể loại đã tạo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Genre" }
+
+  /api/updateGenre:
+    put:
+      tags: [Movies]
+      summary: Cập nhật thể loại (ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        "200": { description: Thể loại sau cập nhật }
+
+  /api/deleteGenre:
+    delete:
+      tags: [Movies]
+      summary: Xoá thể loại (ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      responses:
+        "204": { description: Đã xoá }
+
+  # ------------------------------------------------------------- Showtimes
+  /api/getShowtimes:
+    get:
+      tags: [Showtimes]
+      summary: Danh sách suất chiếu
+      security: []
+      parameters:
+        - name: movieId
+          in: query
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: Suất chiếu
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Showtime" }
+
+  /api/getShowtimeById:
+    get:
+      tags: [Showtimes]
+      summary: Suất chiếu theo id
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      responses:
+        "200":
+          description: Suất chiếu
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Showtime" }
+
+  /api/getShowtimeSeats:
+    get:
+      tags: [Showtimes]
+      summary: Trạng thái ghế của một suất chiếu
+      description: Không trả về `holdBy` để không lộ danh tính người đang giữ ghế.
+      security: []
+      parameters:
+        - name: showtimeId
+          in: query
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: Danh sách ghế kèm trạng thái
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ShowtimeSeat" }
+
+  /api/holdShowtimeSeat:
+    post:
+      tags: [Showtimes]
+      summary: Giữ một ghế (10 phút)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [showtimeId, seatId]
+              properties:
+                showtimeId: { type: integer, format: int64 }
+                seatId: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: Ghế ở trạng thái HOLDING
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShowtimeSeat" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/releaseShowtimeSeat:
+    post:
+      tags: [Showtimes]
+      summary: Nhả ghế đang giữ
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [showtimeId, seatId]
+              properties:
+                showtimeId: { type: integer, format: int64 }
+                seatId: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: Ghế về AVAILABLE
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShowtimeSeat" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/createShowtime:
+    post:
+      tags: [Showtimes]
+      summary: Tạo suất chiếu (ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ShowtimeRequest" }
+      responses:
+        "201":
+          description: Suất chiếu đã tạo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Showtime" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /api/updateShowtime:
+    put:
+      tags: [Showtimes]
+      summary: Cập nhật suất chiếu (ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ShowtimeRequest" }
+      responses:
+        "200": { description: Suất chiếu sau cập nhật }
+
+  /api/deleteShowtime:
+    delete:
+      tags: [Showtimes]
+      summary: Xoá suất chiếu (ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      responses:
+        "204": { description: Đã xoá }
+
+  # ---------------------------------------------------------------- Venues
+  /api/getCinemas:
+    get:
+      tags: [Venues]
+      summary: Danh sách rạp, lọc theo thành phố
+      security: []
+      parameters:
+        - name: city
+          in: query
+          schema: { type: string }
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: Danh sách rạp
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Cinema" }
+
+  /api/getCities:
+    get:
+      tags: [Venues]
+      summary: Danh sách thành phố có rạp
+      security: []
+      responses:
+        "200":
+          description: Danh sách thành phố
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string }
+
+  /api/getCinemasByCity:
+    get:
+      tags: [Venues]
+      summary: Rạp theo thành phố
+      security: []
+      parameters:
+        - name: city
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Danh sách rạp
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Cinema" }
+
+  /api/getCinemaById:
+    get:
+      tags: [Venues]
+      summary: Rạp theo id
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      responses:
+        "200":
+          description: Rạp
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Cinema" }
+
+  /api/getRooms:
+    get:
+      tags: [Venues]
+      summary: Phòng chiếu của một rạp
+      security: []
+      parameters:
+        - name: cinemaId
+          in: query
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: Danh sách phòng
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Room" }
+
+  /api/getSeatsByRoomId:
+    get:
+      tags: [Venues]
+      summary: Ghế của một phòng
+      security: []
+      parameters:
+        - name: roomId
+          in: query
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: Danh sách ghế
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Seat" }
+
+  /api/createCinema:
+    post:
+      tags: [Venues]
+      summary: Thêm rạp (ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, address, city]
+              properties:
+                name: { type: string }
+                address: { type: string }
+                city: { type: string }
+                phoneNumber: { type: string, maxLength: 12 }
+      responses:
+        "201": { description: Rạp đã tạo }
+
+  /api/createRoom:
+    post:
+      tags: [Venues]
+      summary: Thêm phòng chiếu (ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cinemaId, name, totalSeats, roomType]
+              properties:
+                cinemaId: { type: integer, format: int64 }
+                name: { type: string }
+                totalSeats: { type: integer, minimum: 1 }
+                roomType: { type: string, enum: [2D, 3D, IMAX, 4DX] }
+      responses:
+        "201": { description: Phòng đã tạo }
+
+  /api/createSeat:
+    post:
+      tags: [Venues]
+      summary: Thêm ghế (ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roomId, seatRow, seatNumber, seatType]
+              properties:
+                roomId: { type: integer, format: int64 }
+                seatRow: { type: string, example: A }
+                seatNumber: { type: integer, minimum: 1 }
+                seatType: { type: string, enum: [NORMAL, VIP, COUPLE] }
+      responses:
+        "201": { description: Ghế đã tạo }
+
+  /api/updateCinema:
+    put:
+      tags: [Venues]
+      summary: Cập nhật rạp (ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      responses:
+        "200": { description: Rạp sau cập nhật }
+
+  /api/updateRoom:
+    put:
+      tags: [Venues]
+      summary: Cập nhật phòng chiếu (ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      responses:
+        "200": { description: Phòng sau cập nhật }
+
+  /api/updateSeat:
+    put:
+      tags: [Venues]
+      summary: Cập nhật ghế (ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      responses:
+        "200": { description: Ghế sau cập nhật }
+
+  /api/deleteCinema:
+    delete:
+      tags: [Venues]
+      summary: Xoá rạp (ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      responses:
+        "204": { description: Đã xoá }
+
+  /api/deleteRoom:
+    delete:
+      tags: [Venues]
+      summary: Xoá phòng chiếu (ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      responses:
+        "204": { description: Đã xoá }
+
+  /api/deleteSeat:
+    delete:
+      tags: [Venues]
+      summary: Xoá ghế (ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      responses:
+        "204": { description: Đã xoá }
+
+  # -------------------------------------------------------------- Bookings
+  /api/createBooking:
+    post:
+      tags: [Bookings]
+      summary: Tạo đơn đặt vé và giữ ghế
+      description: |
+        Server lấy `userId` từ JWT, tính `totalAmount` từ giá suất chiếu và loại ghế;
+        client không được gửi hai giá trị này. Nếu một ghế không giữ được, các ghế
+        đã giữ trước đó được nhả (bù trừ) và trả 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [showtimeId, seatIds, paymentMethod]
+              properties:
+                showtimeId: { type: integer, format: int64 }
+                seatIds:
+                  type: array
+                  minItems: 1
+                  items: { type: integer, format: int64 }
+                paymentMethod: { $ref: "#/components/schemas/PaymentMethod" }
+      responses:
+        "200":
+          description: Đơn đã tạo ở trạng thái PENDING
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Booking" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/getBookings:
+    get:
+      tags: [Bookings]
+      summary: Toàn bộ đơn (ADMIN)
+      responses:
+        "200":
+          description: Danh sách đơn
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Booking" }
+
+  /api/getBookingById:
+    get:
+      tags: [Bookings]
+      summary: Chi tiết đơn
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      responses:
+        "200":
+          description: Đơn đặt vé
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Booking" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/getBookingsByUserId:
+    get:
+      tags: [Bookings]
+      summary: Vé của một người dùng
+      parameters:
+        - name: userId
+          in: query
+          required: true
+          schema: { type: integer, format: int64 }
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: Danh sách vé
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Booking" }
+
+  /api/getBookingStats:
+    get:
+      tags: [Bookings]
+      summary: Thống kê doanh thu (ADMIN)
+      description: Chỉ tính các đơn đã thanh toán.
+      parameters:
+        - name: period
+          in: query
+          schema: { type: string, enum: [day, month, year], default: day }
+      responses:
+        "200":
+          description: Doanh thu, số đơn, số vé và chuỗi doanh thu theo mốc
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  revenue: { type: number }
+                  paidBookings: { type: integer }
+                  ticketsSold: { type: integer }
+                  period: { type: string }
+                  revenueSeries:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        key: { type: string, example: "17h" }
+                        revenue: { type: number }
+                        paidBookings: { type: integer }
+
+  /api/confirmCashPayment:
+    post:
+      tags: [Bookings]
+      summary: Xác nhận thu tiền mặt tại quầy (ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      responses:
+        "200":
+          description: Đơn chuyển PENDING → PAID
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Booking" }
+
+  /api/updateBooking:
+    put:
+      tags: [Bookings]
+      summary: Cập nhật trạng thái đơn
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: "#/components/schemas/BookingStatus" }
+      responses:
+        "200":
+          description: Đơn sau cập nhật
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Booking" }
+
+  /api/deleteBooking:
+    delete:
+      tags: [Bookings]
+      summary: Xoá đơn
+      description: Đơn PENDING thì nhả ghế; đơn PAID giữ nguyên trạng thái ghế.
+      parameters:
+        - $ref: "#/components/parameters/IdQuery"
+      responses:
+        "200": { description: Chuỗi "Booking deleted successfully" }
+
+  # -------------------------------------------------------------- Payments
+  /api/createPayment:
+    post:
+      tags: [Payments]
+      summary: Tạo mã QR SePay cho đơn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bookingId]
+              properties:
+                bookingId: { type: integer, format: int64 }
+      responses:
+        "201":
+          description: Mã QR đã sinh
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  qrUrl: { type: string }
+                  message: { type: string }
+
+  /api/sepayWebhook:
+    post:
+      tags: [Payments]
+      summary: Webhook xác nhận chuyển khoản từ SePay
+      description: |
+        Yêu cầu API key trong `Authorization: Bearer <key>` hoặc `X-Secret-Key`.
+        Giao dịch trùng `provider_txn_id` bị bỏ qua, không phát sự kiện lần hai.
+      security:
+        - webhookKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id: { type: integer, format: int64 }
+                gateway: { type: string }
+                transactionDate: { type: string }
+                accountNumber: { type: string }
+                content: { type: string, example: "DH19" }
+                transferType: { type: string, enum: [in, out] }
+                transferAmount: { type: number }
+                referenceCode: { type: string }
+      responses:
+        "200": { description: Chuỗi xác nhận để SePay ghi nhận đã xử lý }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    webhookKey:
+      type: apiKey
+      in: header
+      name: X-Secret-Key
+
+  parameters:
+    IdQuery:
+      name: id
+      in: query
+      required: true
+      schema: { type: integer, format: int64 }
+    Offset:
+      name: offset
+      in: query
+      description: Có `offset` thì trả một trang, không có thì trả toàn bộ.
+      schema: { type: integer, minimum: 0 }
+    Size:
+      name: size
+      in: query
+      schema: { type: integer, default: 12 }
+
+  responses:
+    BadRequest:
+      description: Dữ liệu không hợp lệ
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    Unauthorized:
+      description: Thiếu hoặc sai thông tin xác thực
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    Forbidden:
+      description: Không đủ quyền
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    NotFound:
+      description: Không tìm thấy tài nguyên
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    Conflict:
+      description: Xung đột trạng thái, ví dụ ghế đã bị giữ
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        timestamp: { type: string, format: date-time }
+        status: { type: integer, example: 409 }
+        error: { type: string, example: Conflict }
+        message: { type: string }
+        path: { type: string, example: /api/createBooking }
+        fieldErrors:
+          type: object
+          additionalProperties: { type: string }
+
+    UserRole:
+      type: string
+      enum: [CUSTOMER, ADMIN]
+
+    PaymentMethod:
+      type: string
+      enum: [CASH, BANK_TRANSFER]
+
+    BookingStatus:
+      type: string
+      enum: [PENDING, PAID, CANCELLED, EXPIRED]
+
+    User:
+      type: object
+      properties:
+        userId: { type: integer, format: int64 }
+        fullName: { type: string }
+        email: { type: string, format: email }
+        phoneNumber: { type: string }
+        role: { $ref: "#/components/schemas/UserRole" }
+
+    AuthResponse:
+      type: object
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        tokenType: { type: string, example: Bearer }
+        expiresIn: { type: integer, example: 3600 }
+        user: { $ref: "#/components/schemas/User" }
+
+    Genre:
+      type: object
+      properties:
+        genreId: { type: integer, format: int64 }
+        name: { type: string }
+
+    Movie:
+      type: object
+      properties:
+        movieId: { type: integer, format: int64 }
+        title: { type: string }
+        description: { type: string }
+        durationMinutes: { type: integer }
+        language: { type: string }
+        releaseDate: { type: string, format: date }
+        posterUrl: { type: string }
+        trailerUrl: { type: string }
+        ageRestriction: { type: string, enum: [P, K, T13, T16, T18] }
+        status: { type: string, enum: [UPCOMING, SHOWING, ENDED] }
+        director: { type: string }
+        actors: { type: string }
+        hotRank: { type: integer, nullable: true }
+        genres:
+          type: array
+          items: { $ref: "#/components/schemas/Genre" }
+
+    MovieRequest:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        durationMinutes: { type: integer, minimum: 1 }
+        language: { type: string }
+        releaseDate: { type: string, format: date }
+        posterUrl: { type: string }
+        trailerUrl: { type: string }
+        ageRestriction: { type: string, enum: [P, K, T13, T16, T18] }
+        status: { type: string, enum: [UPCOMING, SHOWING, ENDED] }
+        director: { type: string }
+        actors: { type: string }
+        genreIds:
+          type: array
+          items: { type: integer, format: int64 }
+
+    Cinema:
+      type: object
+      properties:
+        cinemaId: { type: integer, format: int64 }
+        name: { type: string }
+        address: { type: string }
+        city: { type: string }
+        phoneNumber: { type: string }
+
+    Room:
+      type: object
+      properties:
+        roomId: { type: integer, format: int64 }
+        cinemaId: { type: integer, format: int64 }
+        name: { type: string }
+        totalSeats: { type: integer }
+        roomType: { type: string, enum: [2D, 3D, IMAX, 4DX] }
+
+    Seat:
+      type: object
+      properties:
+        seatId: { type: integer, format: int64 }
+        roomId: { type: integer, format: int64 }
+        seatRow: { type: string }
+        seatNumber: { type: integer }
+        seatType: { type: string, enum: [NORMAL, VIP, COUPLE] }
+        label: { type: string, example: A8 }
+
+    Showtime:
+      type: object
+      properties:
+        showtimeId: { type: integer, format: int64 }
+        movieId: { type: integer, format: int64 }
+        roomId: { type: integer, format: int64 }
+        startTime: { type: string, format: date-time }
+        endTime: { type: string, format: date-time }
+        basePrice: { type: number }
+        status: { type: string, enum: [SCHEDULED, ONGOING, ENDED, CANCELLED] }
+
+    ShowtimeRequest:
+      type: object
+      required: [movieId, roomId, startTime, endTime, basePrice]
+      properties:
+        movieId: { type: integer, format: int64 }
+        roomId: { type: integer, format: int64 }
+        startTime: { type: string, format: date-time }
+        endTime: { type: string, format: date-time }
+        basePrice: { type: number, minimum: 0 }
+        status: { type: string, enum: [SCHEDULED, ONGOING, ENDED, CANCELLED] }
+
+    ShowtimeSeat:
+      type: object
+      description: Trạng thái một ghế theo suất chiếu; không chứa `holdBy`.
+      properties:
+        showtimeSeatId: { type: integer, format: int64 }
+        showtimeId: { type: integer, format: int64 }
+        seatId: { type: integer, format: int64 }
+        seatLabel: { type: string, example: A8 }
+        seatType: { type: string, enum: [NORMAL, VIP, COUPLE] }
+        status: { type: string, enum: [AVAILABLE, HOLDING, BOOKED] }
+
+    Booking:
+      type: object
+      properties:
+        bookingId: { type: integer, format: int64 }
+        userId: { type: integer, format: int64 }
+        showtimeId: { type: integer, format: int64 }
+        bookingCode: { type: string, example: BK-607FDE1B }
+        totalAmount: { type: number, example: 90000 }
+        status: { $ref: "#/components/schemas/BookingStatus" }
+        paymentMethod: { $ref: "#/components/schemas/PaymentMethod" }
+        bookingTime: { type: string, format: date-time }
+        seatLabels:
+          type: array
+          items: { type: string }

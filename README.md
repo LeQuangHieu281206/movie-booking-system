@@ -241,12 +241,27 @@ movie-booking-system/
 ├── frontend-react/       # React 19 + Vite; src/pages, src/components, src/styles, tests/
 ├── database/migrations/  # SQL migration cho Supabase
 ├── deploy/               # docker-compose.prod.yml, cấu hình Cloudflare Tunnel, hướng dẫn deploy
-├── postman/              # Collection + môi trường kiểm thử E2E
-├── docs/                 # Báo cáo, sơ đồ lớp, ghi chú kiểm thử
+├── postman/              # Script sinh collection + bảng test case
+├── docs/                 # Tài liệu dự án, xem docs/README.md
 ├── Dockerfile            # Một image cho cả 7 service backend (jar bung, thư viện dùng chung)
 ├── docker-compose.yml    # Stack dev: RabbitMQ, Eureka, 7 service, frontend
 └── pom.xml               # Parent pom quản lý version
 ```
+
+## Tài liệu dự án
+
+Toàn bộ tài liệu nằm trong [`docs/`](docs/README.md), chia theo mục đích:
+
+| Thư mục | Nội dung |
+| --- | --- |
+| [`docs/architecture/`](docs/architecture/overview.md) | Kiến trúc, sơ đồ service, ADR (Supabase, giữ ghế) |
+| [`docs/database/`](docs/database/data-dictionary.md) | Từ điển dữ liệu, `schema.sql`, `seed.sql`, ERD |
+| [`docs/api/`](docs/api/openapi.yaml) | OpenAPI, mã lỗi, bộ Postman/Newman |
+| [`docs/requirements/`](docs/requirements/user-stories.md) | User story, use case, yêu cầu phi chức năng |
+| [`docs/flows/`](docs/flows/seat-locking.md) | Sequence đặt vé, thanh toán, cơ chế giữ ghế |
+| [`docs/guides/`](docs/guides/setup-local.md) | Cài đặt local, Supabase, kiểm thử, triển khai |
+| [`docs/contributing/`](docs/contributing/coding-convention.md) | Quy ước mã, branch/commit, phân công |
+| [`docs/report/`](docs/report/bao-cao-chuong-1-2-4.md) | Báo cáo bài tập lớn và bảng đối chiếu |
 
 ## Tài liệu API
 
@@ -277,8 +292,12 @@ riêng service đó ở cổng 808x. Tắt khi không muốn công khai tài li�
 | Thanh toán | `POST /api/createPayment`, `GET /api/getPayments/booking/{bookingId}` | Tạo QR SePay, lịch sử giao dịch của đơn |
 | Webhook | `POST /api/sepayWebhook` | Ngân hàng gọi vào; xác thực bằng API key, không dùng JWT |
 
-Bộ kiểm thử Postman nằm trong `postman/`: import `Chuong6_TestCase_API.postman_collection.json`
-cùng `local.postman_environment.json` rồi đặt `baseUrl`. Bảng trên là nguồn tham chiếu API hiện tại.
+Bộ kiểm thử Postman nằm trong `docs/api/`: import `postman-collection.json` cùng
+`postman-environment.json` rồi đặt `baseUrl`. Script sinh lại collection ở `postman/`,
+hướng dẫn chạy ở `postman/huong-dan-chay.md`. Bảng trên là nguồn tham chiếu API hiện tại.
+
+Spec OpenAPI đầy đủ: [`docs/api/openapi.yaml`](docs/api/openapi.yaml); mã lỗi:
+[`docs/api/error-codes.md`](docs/api/error-codes.md).
 
 ## Kiểm thử
 
