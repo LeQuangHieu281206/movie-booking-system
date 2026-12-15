@@ -13,6 +13,7 @@ import {
 } from "../components/UI.jsx";
 import { usePagedList } from "../lib/usePagedList.js";
 import { useDebounced } from "../lib/useDebounced.js";
+import { useLoad } from "../lib/useLoad.js";
 import { useMovieSearch } from "../lib/useMovieSearch.js";
 import {
   MOVIE_FIRST_PAGE,
@@ -165,12 +166,22 @@ export function Catalog({ api, genres = [], onMovie, home = false }) {
   );
 }
 
+// Danh mục trang chủ chỉ tải 8 phim đang chiếu đầu tiên (đủ cho ô "Chọn phim"),
+// nhưng phim hot có thể nằm ở bất kỳ trang nào, và phim sắp chiếu cũng được chọn
+// làm hot. Vì vậy phải đọc đủ danh sách phim mới biết hạng hot. Server sắp theo
+// movieId nên phim được tạo sau có thể nằm ngoài 8 phim đầu.
+const HOT_SCAN_SIZE = 200;
+
 export function Home({ api, catalog, onMovie, onNavigate, onSchedule }) {
-  const hot = hotMovies(catalog.data?.movies || []);
+  const hotScan = useLoad(
+    async (options) => (await api.moviesPage({ offset: 0, size: HOT_SCAN_SIZE }, options)).items,
+    [api],
+  );
+  const hot = hotMovies(hotScan.data || []);
   const [activeId, setActiveId] = useState(null),
     [paused, setPaused] = useState(false);
   const active = hot.find((movie) => movie.movieId === activeId) || hot[0];
-  // Chưa có phim hot nào được chọn thì giữ hero cũ: một phim đang chiếu.
+  // Chưa có phim hot nào được chọn thì vẫn giữ hero cũ: một phim đang chiếu.
   const hero =
     active || catalog.data?.movies.find((movie) => movie.status === "SHOWING");
   const [quickId, setQuickId] = useState("");
@@ -192,6 +203,9 @@ export function Home({ api, catalog, onMovie, onNavigate, onSchedule }) {
   }, [paused, nextId]);
   return (
     <>
+      {hot.length > 0 && (
+        <HeroHotList movies={hot} activeId={hero.movieId} onPick={setActiveId} />
+      )}
       <section
         className="hero"
         onMouseEnter={() => setPaused(true)}
@@ -239,13 +253,6 @@ export function Home({ api, catalog, onMovie, onNavigate, onSchedule }) {
           </div>
           </div>
         </div>
-        {hot.length > 0 && (
-          <HeroHotList
-            movies={hot}
-            activeId={hero.movieId}
-            onPick={setActiveId}
-          />
-        )}
       </section>
       <div className="container">
         <form
