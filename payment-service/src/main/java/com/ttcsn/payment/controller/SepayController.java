@@ -14,14 +14,21 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Locale;
+import java.util.Set;
+
 /**
  * REST Controller đóng vai trò Webhook Listener.
  * Tiếp nhận tín hiệu callback tự động từ hệ thống SePay khi có giao dịch biến động số dư.
  *
  * <p>Xác thực nguồn gọi: nếu cấu hình {@code app.sepay.webhook-api-key} (biến môi trường
  * SEPAY_WEBHOOK_API_KEY) thì request phải mang đúng key trong header Authorization
- * (Bearer) hoặc X-Secret-Key; sai → 401. Khi chưa cấu hình (dev) webhook vẫn mở
+ * hoặc X-Secret-Key; sai → 401. Khi chưa cấu hình (dev) webhook vẫn mở
  * nhưng log cảnh báo — production bắt buộc đặt key.
+ *
+ * <p>Dashboard SePay hiện gửi {@code Authorization: Apikey <key>} cho phương thức
+ * "API Key", còn bản cũ và một số tài liệu dùng {@code Bearer <key>}. Nhận cả hai
+ * scheme (không phân biệt hoa thường) để đổi cấu hình bên SePay không làm webhook 401.
  */
 @Slf4j
 @RestController
@@ -29,7 +36,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class SepayController {
 
-    private static final String BEARER_PREFIX = "Bearer ";
+    /** Scheme chấp nhận trong header Authorization: "Apikey" (SePay hiện tại) và "Bearer". */
+    private static final Set<String> ACCEPTED_SCHEMES = Set.of("apikey", "bearer");
 
     private final PaymentService paymentService;
     private final SepayProperties sepayProperties;
@@ -59,11 +67,19 @@ public class SepayController {
             log.warn("[payment-service] CHƯA cấu hình app.sepay.webhook-api-key — webhook đang mở cho mọi nguồn gọi (chỉ dùng khi dev)");
             return true;
         }
-        if (StringUtils.hasText(secretKey) && webhookApiKey.equals(secretKey)) {
+        if (StringUtils.hasText(secretKey) && webhookApiKey.equals(secretKey.trim())) {
             return true;
         }
-        return StringUtils.hasText(authorization)
-                && authorization.startsWith(BEARER_PREFIX)
-                && webhookApiKey.equals(authorization.substring(BEARER_PREFIX.length()));
+        if (!StringUtils.hasText(authorization)) {
+            return false;
+        }
+        String header = authorization.trim();
+        int space = header.indexOf(' ');
+        if (space <= 0) {
+            return false;
+        }
+        String scheme = header.substring(0, space).toLowerCase(Locale.ROOT);
+        String token = header.substring(space + 1).trim();
+        return ACCEPTED_SCHEMES.contains(scheme) && webhookApiKey.equals(token);
     }
 }
