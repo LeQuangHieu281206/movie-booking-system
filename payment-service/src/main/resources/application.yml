@@ -40,7 +40,10 @@ app:
     reconcile-initial-delay-ms: 30000
   sepay:
     webhook-api-key: ${SEPAY_WEBHOOK_API_KEY:}
-    bank-name: ${SEPAY_BANK_NAME:Vietcombank}
-    account-number: ${SEPAY_ACCOUNT_NUMBER:9938668675}
-    account-name: ${SEPAY_ACCOUNT_NAME:VI TIEN THANH}
+    # Không đặt tài khoản mặc định: thiếu cấu hình thì service dừng ngay khi khởi
+    # động (SepayProperties kiểm tra), tránh sinh QR vào tài khoản của người khác.
+    bank-name: ${SEPAY_BANK_NAME:}
+    account-number: ${SEPAY_ACCOUNT_NUMBER:}
+    # Không đặt tên mặc định: thiếu cấu hình thì để rỗng, giao diện ẩn hàng này.
+    account-name: ${SEPAY_ACCOUNT_NAME:}
     booking-prefix: ${SEPAY_BOOKING_PREFIX:DH}
