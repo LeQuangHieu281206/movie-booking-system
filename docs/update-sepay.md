@@ -1,0 +1,9 @@
+# update-sepay — triển khai và nghiệm thu
+
+1. Tạo khóa webhook ngẫu nhiên bằng `openssl rand -hex 32` (hoặc trình quản lý mật khẩu). Lưu trong `.env` triển khai dưới tên `SEPAY_WEBHOOK_API_KEY`, không commit. Đây là khóa webhook, không phải API Access Token.
+2. Chủ tài khoản đăng nhập https://my.sepay.vn, thêm/xác minh tài khoản ngân hàng theo hướng dẫn https://docs.sepay.vn/them-tai-khoan-ngan-hang.html. Kiểm tra tài khoản đang hoạt động và hỗ trợ webhook giao dịch tiền vào; đối chiếu số tài khoản, ngân hàng, tên chủ với `SEPAY_ACCOUNT_NUMBER`, `SEPAY_BANK_NAME`, `SEPAY_ACCOUNT_NAME`. Không mặc định tài khoản mẫu đã liên kết.
+3. Tạo webhook sự kiện Có tiền vào, chọn đúng tài khoản, URL HTTPS công khai `/api/sepayWebhook`, xác thực API Key với cùng khóa ở bước 1, JSON. Không sử dụng Bearer. Triển khai lại payment-service và kiểm tra gateway. Tham khảo https://docs.sepay.vn/tich-hop-webhooks.html.
+4. Chạy `mvn -pl payment-service -am test` trong môi trường Java 21/Maven. Dùng Test Mode và tài khoản thử nghiệm riêng để kiểm tra webhook đúng/sai khóa, sai tài khoản, sai số tiền, trùng ID, và booking hợp lệ. Không gửi webhook giả vào production.
+5. Sau khi chủ tài khoản đồng ý, tạo đơn thử trên hệ thống thật, kiểm tra QR đúng người nhận, số tiền và mã đơn; chủ tài khoản hoặc người thử tự thực hiện chuyển khoản đúng số tiền. Kiểm tra giao dịch ngân hàng thực nhận, giao dịch trên SePay, lịch sử webhook HTTP 201 + success:true, payment SUCCESS, booking PAID và ghế tương ứng. Không dùng phản hồi webhook đơn lẻ làm bằng chứng nhận tiền. Ghi lại kết quả đã che dữ liệu nhạy cảm. Nếu lỗi, dừng thử và đối soát trước khi chuyển lại.
+
+Trạng thái: thay đổi mã nguồn và test được bổ sung; chưa chạy Maven, chưa đăng nhập SePay, chưa liên kết tài khoản, chưa thực hiện chuyển tiền. Khóa webhook chưa được tạo/cài trên môi trường thật.

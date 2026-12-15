@@ -73,10 +73,25 @@ class PaymentServiceTest {
     private static SePayWebhookDto webhook(Long txnId, String content, String amount) {
         SePayWebhookDto dto = new SePayWebhookDto();
         dto.setId(txnId);
+        dto.setAccountNumber("9938668675");
         dto.setTransferType("in");
         dto.setContent(content);
         dto.setTransferAmount(amount == null ? null : new BigDecimal(amount));
         return dto;
+    }
+
+    @Test
+    void ignoresWrongReceivingAccount() {
+        SePayWebhookDto dto = webhook(9001L, "DH1", "100000");
+        dto.setAccountNumber("9999999999");
+        service.processSePayWebhook(dto);
+        org.mockito.Mockito.verifyNoInteractions(bookingClient, paymentRepository, rabbitTemplate);
+    }
+
+    @Test
+    void ignoresMissingProviderTransactionId() {
+        service.processSePayWebhook(webhook(null, "DH1", "100000"));
+        org.mockito.Mockito.verifyNoInteractions(bookingClient, paymentRepository, rabbitTemplate);
     }
 
     // ---------- createSePayPayment ----------
