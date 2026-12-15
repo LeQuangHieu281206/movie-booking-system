@@ -300,6 +300,7 @@ export default function ResourceTable({
         toolbar={
           <>
             <span className="dt__title">
+              <Icon name={resource.icon} size={15} />
               {resource.label}
               <span className="admin-dt-count">
                 {loading ? "đang tải…" : `${rows.length} bản ghi`}

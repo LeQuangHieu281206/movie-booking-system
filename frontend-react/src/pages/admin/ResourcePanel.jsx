@@ -50,6 +50,14 @@ function ConfirmDialog({ title, message, confirmLabel = "Xác nhận", onCancel,
   );
 }
 
+const PENDING_ICON = {
+  phim: "film",
+  "thành phố": "pin",
+  "rạp chiếu": "building",
+  "phòng chiếu": "room",
+  "khoảng ngày": "calendar",
+};
+
 export default function ResourcePanel({ api, resource, ctx, onRefsChanged }) {
   // Chọn theo cấp: phim → thành phố → rạp → phòng (mục nào cần thì hiện).
   const [state, setState] = useState({
@@ -64,6 +72,7 @@ export default function ResourcePanel({ api, resource, ctx, onRefsChanged }) {
   const [confirm, setConfirm] = useState(null);
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState([]);
+  const hasFilter = Object.values(state).some(Boolean);
 
   const cascading =
     resource.requiresRoom ||
@@ -138,6 +147,17 @@ export default function ResourcePanel({ api, resource, ctx, onRefsChanged }) {
     onRefsChanged();
   }
 
+  function resetFilters() {
+    setState({
+      movieId: "",
+      city: "",
+      cinemaId: "",
+      roomId: "",
+      from: "",
+      to: "",
+    });
+  }
+
   function remove(row) {
     setForm(null);
     setConfirm({
@@ -197,10 +217,11 @@ export default function ResourcePanel({ api, resource, ctx, onRefsChanged }) {
     <section className="admin-panel fade-in" aria-labelledby="admin-title">
       <header className="admin-panel-head">
         <div>
+          <span className="admin-eyebrow">{resource.group}</span>
           <h1 id="admin-title">{resource.title}</h1>
         </div>
         <div className="admin-panel-actions">
-          <Button className="small" onClick={() => result.reload()} disabled={result.loading}>
+          <Button onClick={() => result.reload()} disabled={result.loading}>
             <Icon name="refresh" size={15} />
             Tải lại
           </Button>
@@ -217,6 +238,19 @@ export default function ResourcePanel({ api, resource, ctx, onRefsChanged }) {
           không có bộ lọc nào thì bỏ luôn thanh này. */}
       {(resource.requiresMovie || cascading || resource.filtersDate) && (
       <div className="admin-toolbar">
+        <div className="admin-toolbar-head">
+          <span>Bộ lọc</span>
+          {hasFilter && (
+            <button
+              type="button"
+              className="admin-filters-reset"
+              onClick={resetFilters}
+            >
+              <Icon name="close" size={14} />
+              Xoá bộ lọc
+            </button>
+          )}
+        </div>
         {(resource.requiresMovie || cascading) && (
           <div className="admin-filters">
             {resource.requiresMovie && (
@@ -315,8 +349,8 @@ export default function ResourcePanel({ api, resource, ctx, onRefsChanged }) {
             )}
           </div>
         )}
-        <div className="admin-toolbar-search">
-          {resource.filtersDate ? (
+        {resource.filtersDate && (
+          <div className="admin-toolbar-search">
             <>
               <div className="admin-room-picker admin-date-picker">
                 <span>Từ ngày</span>
@@ -351,8 +385,8 @@ export default function ResourcePanel({ api, resource, ctx, onRefsChanged }) {
                 />
               </div>
             </>
-          ) : null}
-        </div>
+          </div>
+        )}
       </div>
       )}
 
@@ -364,7 +398,13 @@ export default function ResourcePanel({ api, resource, ctx, onRefsChanged }) {
       )}
 
       {pending.length ? (
-        <Empty title={`Chọn ${pending[0]}`} />
+        <Empty
+          icon={PENDING_ICON[pending[0]] || "ticket"}
+          title={`Chọn ${pending[0]}`}
+        >
+          Chọn {pending[0]} ở bộ lọc phía trên để xem danh sách{" "}
+          {resource.label.toLowerCase()}.
+        </Empty>
       ) : result.error && !result.data ? (
         <ErrorBox message={result.error} onRetry={result.reload} />
       ) : result.loading && !result.data ? (
