@@ -204,7 +204,7 @@ Chép `.env.example` thành `.env`; compose chỉ đọc `.env` lúc tạo conta
 | `SEPAY_ACCOUNT_NUMBER` | ✔ | Số tài khoản nhận tiền |
 | `SEPAY_ACCOUNT_NAME` | | Tên chủ tài khoản hiện trên trang thanh toán; trống thì ẩn hàng đó |
 | `SEPAY_BOOKING_PREFIX` | | Tiền tố mã đơn trong nội dung chuyển khoản, mặc định `DH` |
-| `SPRING_DATASOURCE_URL` / `_USERNAME` / `_PASSWORD` | ✔ | Kết nối Supabase. Biến môi trường sẽ đè giá trị đang khai báo trong `application.yml` / `application.properties` của từng service — nên đặt trong `.env` và bỏ giá trị khỏi file cấu hình trước khi public repo |
+| `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | ✔ | Kết nối Supabase. 5 service dùng CSDL đọc đúng 3 biến này qua `${DB_URL}`… trong `application.yml` / `application.properties`; repo không chứa giá trị thật và service dừng ngay khi thiếu biến |
 | `GOOGLE_CLIENT_ID` | | Client ID cho backend kiểm tra token Google |
 | `VITE_GOOGLE_CLIENT_ID` | | Cùng Client ID đó cho bản build frontend (đọc lúc build) |
 | `CORS_ALLOWED_ORIGINS` | | Origin được gọi API, mặc định `http://localhost:*`; production đặt domain thật |

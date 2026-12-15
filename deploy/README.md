@@ -74,6 +74,7 @@ cp deploy/.env.prod.example deploy/.env
 | --- | --- |
 | `JWT_SECRET` | `openssl rand -base64 48` |
 | `INTERNAL_TOKEN` | `openssl rand -hex 32` |
+| `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | chuỗi kết nối Supabase (Project Settings → Database). Thiếu là 5 service CSDL dừng ngay lúc khởi động |
 | `SEPAY_WEBHOOK_API_KEY` | `openssl rand -hex 32` (nhớ dùng lại khi khai báo webhook SePay) |
 | `TUNNEL_TOKEN` | token ở bước 1 |
 | `CORS_ALLOWED_ORIGINS` | `https://cineroom.tenmien.com` (đúng domain đã gán, không có `/` cuối) |

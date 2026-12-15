@@ -21,9 +21,11 @@ spring:
         default-requeue-rejected: false
 
   datasource:
-    url: jdbc:postgresql://aws-0-ap-southeast-2.pooler.supabase.com:6543/postgres?sslmode=require&prepareThreshold=0
-    username: postgres.tpofaymsrfgveiqjtocx
-    password: daihoccongnghiephanoi
+    # Thông tin CSDL lấy từ biến môi trường (deploy/.env hoặc .env ở máy dev) — không
+    # ghi giá trị thật vào repo. Thiếu biến thì service dừng ngay lúc khởi động.
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:

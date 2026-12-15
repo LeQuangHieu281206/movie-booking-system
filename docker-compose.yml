@@ -9,6 +9,11 @@ name: ttcsn-movie_system
 x-common-env: &common-env
   SERVER_ADDRESS: 0.0.0.0
   TZ: Asia/Ho_Chi_Minh
+  # Thông tin CSDL Supabase — bắt buộc, đặt trong .env (root .env là symlink tới
+  # deploy/.env). Không có giá trị mặc định trong repo để tránh lộ mật khẩu.
+  DB_URL: ${DB_URL:?Thiếu DB_URL — điền chuỗi jdbc:postgresql://... vào deploy/.env}
+  DB_USERNAME: ${DB_USERNAME:?Thiếu DB_USERNAME — điền user CSDL vào deploy/.env}
+  DB_PASSWORD: ${DB_PASSWORD:?Thiếu DB_PASSWORD — điền mật khẩu CSDL vào deploy/.env}
   # Địa chỉ registry cho client (trong Docker là tên container).
   EUREKA_URL: http://eureka-server:8761/eureka/
   # Chỉ dành cho dev local. Production: đặt JWT_SECRET/INTERNAL_TOKEN thật trong .env
