@@ -305,6 +305,12 @@ public class ShowtimeServiceImpl implements ShowtimeService {
         }
         Set<Long> bookedIds = booked.stream().map(id -> ((Number) id).longValue()).collect(Collectors.toSet());
         List<Long> unavailable = requested.stream().filter(id -> !bookedIds.contains(id)).toList();
+        // Câu upsert ở trên đã đặt BOOKED phần ghế còn trống trong danh sách. Nếu chỉ
+        // trả về thất bại thì @Transactional sẽ commit luôn phần đó, trong khi phía
+        // booking-service không tạo được đơn nên không có gì giải phóng các ghế này
+        // (job hết hạn chỉ quét booking PENDING đã tồn tại). Bù trừ ngay tại đây để
+        // một lượt giữ ghế hoặc thành công trọn vẹn, hoặc không đổi gì.
+        releaseSeatsInternal(showtimeId, List.copyOf(bookedIds));
         return new SeatHoldResult(false, unavailable, "Một hoặc nhiều ghế đã được đặt / đang giữ", Map.of());
     }
 

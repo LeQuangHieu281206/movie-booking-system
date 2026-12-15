@@ -116,6 +116,43 @@ class ShowtimeServiceImplTest {
         assertThat(view.holdUntil()).isAfter(OffsetDateTime.now());
     }
 
+    @Test
+    void holdMotPhanGheThiTraLaiGheVuaDat() {
+        jakarta.persistence.Query bookQuery = org.mockito.Mockito.mock(jakarta.persistence.Query.class);
+        jakarta.persistence.Query releaseQuery = org.mockito.Mockito.mock(jakarta.persistence.Query.class);
+        // Câu upsert chỉ đặt được ghế 7, ghế 8 đã có người khác giữ.
+        when(em.createNativeQuery(anyString())).thenReturn(bookQuery, releaseQuery);
+        when(bookQuery.setParameter(anyString(), any())).thenReturn(bookQuery);
+        when(bookQuery.getResultList()).thenReturn(List.of(7L));
+        when(releaseQuery.setParameter(anyString(), any())).thenReturn(releaseQuery);
+        when(releaseQuery.executeUpdate()).thenReturn(1);
+
+        com.ttcsn.common.dto.SeatHoldResult result =
+                service.bookSeats(3L, List.of(7L, 8L), "55");
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.unavailableSeatIds()).containsExactly(8L);
+        // Ghế 7 đã bị đặt BOOKED trong cùng transaction -> phải được trả lại ngay,
+        // nếu không nó sẽ kẹt vĩnh viễn vì không có booking nào giải phóng.
+        verify(releaseQuery).setParameter("showtimeId", 3L);
+        verify(releaseQuery).executeUpdate();
+    }
+
+    @Test
+    void holdDuGheThiKhongGoiBuTru() {
+        when(em.createNativeQuery(anyString())).thenReturn(query);
+        when(query.setParameter(anyString(), any())).thenReturn(query);
+        when(query.getResultList()).thenReturn(List.of(7L));
+        when(showtimeSeatRepository.findByShowtime_ShowtimeIdAndSeatIdIn(3L, List.of(7L)))
+                .thenReturn(List.of(ShowtimeSeat.builder().showtimeSeatId(70L).seatId(7L).build()));
+
+        com.ttcsn.common.dto.SeatHoldResult result =
+                service.bookSeats(3L, List.of(7L), "55");
+
+        assertThat(result.success()).isTrue();
+        verify(query, never()).executeUpdate();
+    }
+
     private void stubDelete(long count) {
         when(em.createNativeQuery(anyString())).thenReturn(query);
         when(query.setParameter(anyString(), any())).thenReturn(query);
