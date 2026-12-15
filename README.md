@@ -324,6 +324,11 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.prod.yml up -d --
   đăng ký lại; trong khoảng đó có thể gặp lỗi `No servers available for service`
 - Đơn PENDING quá `pending-expiry-minutes` (15 phút) bị job huỷ và trả ghế; job chạy mỗi 60 giây
 - Đổi `JWT_SECRET` phải tạo lại cả gateway và user-service, nếu không mọi request trả 401
+- Event RabbitMQ lỗi được thử lại 3 lần (1s → 2s → 4s) rồi chuyển sang DLQ
+  `q.payment-completed.booking.dlq` và `q.payment-completed.notification.dlq`, không quay vòng vô
+  hạn. Xem message hỏng ở RabbitMQ UI → Queues → chọn queue `.dlq` → **Get messages**; chạy lại thì
+  copy payload sang **Publish message** với routing key `payment.completed` ở `mb.topic.exchange`,
+  xong **Purge** queue DLQ
 
 ## Đóng góp
 

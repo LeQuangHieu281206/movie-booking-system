@@ -136,6 +136,18 @@ Nếu `/api/**` trả 502: gateway chưa lên xong, xem `logs -f api-gateway`.
 - **Cập nhật code**: `git pull` rồi chạy lại lệnh ở bước 4 (Docker dùng cache, chỉ build phần đổi).
 - **Tắt máy/tắt mạng = web sập.** Nếu cần online 24/7 mà không phụ thuộc máy cá nhân,
   chuyển sang Oracle Cloud Always Free: dùng đúng 2 file compose này, chỉ khác là chạy trên VM.
+- **Nâng cấp lần đầu từ bản chưa có DLQ**: queue cũ trên broker chưa có args dead-letter, khai báo
+  mới sẽ bị `PRECONDITION_FAILED` lúc khởi động. Trước khi deploy bản này, dừng booking-service và
+  notification-service, xoá 2 queue `q.payment-completed.booking` / `q.payment-completed.notification`
+  (RabbitMQ UI → Queues → Delete, hoặc `docker compose exec rabbitmq rabbitmqctl delete_queue <tên>`),
+  rồi bật lại — hai queue sẽ được tạo lại kèm dead-letter.
+- **Event lỗi (DLQ)**: queue `q.payment-completed.booking` và `q.payment-completed.notification`
+  đều khai báo dead-letter exchange `mb.dlx.exchange`. Message xử lý lỗi được thử lại 3 lần
+  (1s → 2s → 4s) rồi nằm ở `q.payment-completed.<service>.dlq`. Kiểm tra:
+  RabbitMQ UI (`http://<host>:15673`, `guest/guest`) → Queues → chọn queue `.dlq` → **Get messages**.
+  Chạy lại: copy payload → **Publish message** vào `mb.topic.exchange` với routing key
+  `payment.completed`, xong **Purge** queue DLQ. Queue DLQ không có consumer nên message nằm
+  lại vĩnh viễn cho tới khi purge.
 - **Bảo mật**: mặc định RabbitMQ mở port `5672/15672` ra máy host với `guest/guest`.
   Nếu máy nối mạng công cộng, bỏ 2 dòng `ports` của service `rabbitmq` hoặc chặn bằng firewall.
 - **RAM**: `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=60` đã đặt trong `docker-compose.yml`;

@@ -7,6 +7,17 @@ spring:
     port: 5672
     username: guest
     password: guest
+    listener:
+      simple:
+        # Gửi email lỗi (SMTP sai / quá hạn mức / timeout) sẽ được thử lại 3 lần
+        # rồi đẩy sang DLQ, thay vì requeue vô hạn gây gửi trùng vé.
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 10s
+        default-requeue-rejected: false
 
   # SMTP gửi mail vé. Để trống MAIL_HOST = không gửi (chỉ log), service vẫn chạy bình thường.
   mail:
