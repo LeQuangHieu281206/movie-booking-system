@@ -110,7 +110,7 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.prod.yml up -d --
 Bên SePay (Cấu hình → Webhooks), đặt:
 
 - URL: `https://cineroom.tenmien.com/api/sepayWebhook`
-- Xác thực: **Authorization: Bearer `<SEPAY_WEBHOOK_API_KEY>`** (hoặc header `X-Secret-Key`)
+- Xác thực: **API Key** — SePay gửi `Authorization: Apikey <SEPAY_WEBHOOK_API_KEY>`; thiếu key sẽ bị từ chối.
 
 Đường đi: Cloudflare → `frontend:80` → nginx `/api/` → `api-gateway` → `payment-service`.
 Endpoint này đã được mở public ở `GatewayAuthorizationRules` và route `/api/sepayWebhook`.

@@ -145,6 +145,13 @@ public class PaymentService {
             return;
         }
 
+        // Only credit transactions for the configured receiving account.
+        if (request.getId() == null || request.getId() <= 0
+                || !sepayProperties.accountNumber().equals(request.getAccountNumber())
+                || request.getTransferAmount() == null || request.getTransferAmount().signum() <= 0) {
+            log.warn("[payment-service] Bỏ qua webhook thiếu ID, sai tài khoản hoặc số tiền không hợp lệ");
+            return;
+        }
         String content = request.getContent();
         if (content == null) {
             return;

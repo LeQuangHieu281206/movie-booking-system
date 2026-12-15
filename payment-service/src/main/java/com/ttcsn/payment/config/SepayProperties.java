@@ -8,7 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * @param bankName      mã ngân hàng cho qr.sepay.vn (ví dụ Vietcombank)
  * @param accountNumber số tài khoản nhận tiền
- * @param webhookApiKey key SePay gửi kèm webhook; rỗng = chế độ dev, chấp nhận mọi nguồn
+ * @param webhookApiKey key SePay gửi kèm webhook; rỗng = webhook bị từ chối
  * @param accountName   tên chủ tài khoản hiển thị khi khách chuyển khoản thủ công
  * @param bookingPrefix tiền tố mã đơn trong nội dung chuyển khoản (mặc định DH)
  */

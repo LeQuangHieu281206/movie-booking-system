@@ -8,6 +8,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
+import java.util.Map;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -18,10 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
  * REST Controller đóng vai trò Webhook Listener.
  * Tiếp nhận tín hiệu callback tự động từ hệ thống SePay khi có giao dịch biến động số dư.
  *
- * <p>Xác thực nguồn gọi: nếu cấu hình {@code app.sepay.webhook-api-key} (biến môi trường
- * SEPAY_WEBHOOK_API_KEY) thì request phải mang đúng key trong header Authorization
- * (Bearer) hoặc X-Secret-Key; sai → 401. Khi chưa cấu hình (dev) webhook vẫn mở
- * nhưng log cảnh báo — production bắt buộc đặt key.
+ * Xác thực API Key theo giao thức SePay; thiếu key thì từ chối webhook.
  */
 @Slf4j
 @RestController
@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class SepayController {
 
-    private static final String BEARER_PREFIX = "Bearer ";
+    private static final String APIKEY_PREFIX = "Apikey ";
 
     private final PaymentService paymentService;
     private final SepayProperties sepayProperties;
@@ -39,31 +39,26 @@ public class SepayController {
      * Lỗi xử lý để ApiExceptionHandler trả JSON lỗi chuẩn, không lộ chi tiết nội bộ.
      */
     @PostMapping("/sepayWebhook")
-    public ResponseEntity<String> sepayWebhook(
+    public ResponseEntity<Map<String, Boolean>> sepayWebhook(
             @RequestHeader(value = "Authorization", required = false) String authorization,
-            @RequestHeader(value = "X-Secret-Key", required = false) String secretKey,
             @RequestBody SePayWebhookDto request) {
 
-        if (!isAuthorizedCaller(authorization, secretKey)) {
+        if (!isAuthorizedCaller(authorization)) {
             log.warn("[payment-service] Webhook SePay bị từ chối: API key không hợp lệ");
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("API key không hợp lệ");
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false));
         }
 
         paymentService.processSePayWebhook(request);
-        return ResponseEntity.ok("Xử lý Webhook SePay thành công");
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("success", true));
     }
 
-    private boolean isAuthorizedCaller(String authorization, String secretKey) {
-        String webhookApiKey = sepayProperties.webhookApiKey();
-        if (!StringUtils.hasText(webhookApiKey)) {
-            log.warn("[payment-service] CHƯA cấu hình app.sepay.webhook-api-key — webhook đang mở cho mọi nguồn gọi (chỉ dùng khi dev)");
-            return true;
+    private boolean isAuthorizedCaller(String authorization) {
+        String key = sepayProperties.webhookApiKey();
+        if (!StringUtils.hasText(key) || authorization == null
+                || !authorization.startsWith(APIKEY_PREFIX)) {
+            return false;
         }
-        if (StringUtils.hasText(secretKey) && webhookApiKey.equals(secretKey)) {
-            return true;
-        }
-        return StringUtils.hasText(authorization)
-                && authorization.startsWith(BEARER_PREFIX)
-                && webhookApiKey.equals(authorization.substring(BEARER_PREFIX.length()));
+        return MessageDigest.isEqual(key.getBytes(StandardCharsets.UTF_8),
+                authorization.substring(APIKEY_PREFIX.length()).getBytes(StandardCharsets.UTF_8));
     }
 }
