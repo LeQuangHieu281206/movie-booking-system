@@ -51,6 +51,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/internal/**").permitAll()
                         .requestMatchers("/error").permitAll()
+                        // Tài liệu API do springdoc sinh ra, chỉ đọc nên để mở.
+                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**",
+                                "/swagger-ui.html", "/webjars/**").permitAll()
                         // legacy CRUD — sẽ thay bằng /api/users sau khi frontend chuyển sang luồng JWT
                         .requestMatchers(HttpMethod.GET, "/api/getUsers").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/getUserById").hasRole("ADMIN")

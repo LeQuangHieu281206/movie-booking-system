@@ -22,5 +22,11 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-data-jpa</artifactId>
 		</dependency>
+		<!-- Chỉ cần model OpenAPI + annotation để dựng cấu hình tài liệu dùng chung;
+		     UI Swagger do từng service tự khai springdoc-openapi-starter-webmvc-ui. -->
+		<dependency>
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-common</artifactId>
+		</dependency>
 	</dependencies>
 </project>

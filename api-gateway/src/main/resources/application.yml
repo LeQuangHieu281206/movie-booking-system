@@ -46,11 +46,51 @@ spring:
               predicates:
                 - Path=/api/createPayment,/api/getPayments/**,/api/sepayWebhook
 
+            # ---------------- Tài liệu API ----------------
+            # Mỗi service tự sinh spec ở /v3/api-docs; gateway mở lại thành
+            # /api-docs/<service> để một Swagger UI duy nhất đọc được tất cả.
+            - id: api-docs-user-service
+              uri: lb://user-service
+              predicates: [Path=/api-docs/user-service]
+              filters: [SetPath=/v3/api-docs]
+            - id: api-docs-movie-service
+              uri: lb://movie-service
+              predicates: [Path=/api-docs/movie-service]
+              filters: [SetPath=/v3/api-docs]
+            - id: api-docs-venue-service
+              uri: lb://venue-service
+              predicates: [Path=/api-docs/venue-service]
+              filters: [SetPath=/v3/api-docs]
+            - id: api-docs-booking-service
+              uri: lb://booking-service
+              predicates: [Path=/api-docs/booking-service]
+              filters: [SetPath=/v3/api-docs]
+            - id: api-docs-payment-service
+              uri: lb://payment-service
+              predicates: [Path=/api-docs/payment-service]
+              filters: [SetPath=/v3/api-docs]
+
 gateway:
   security:
     jwt-secret: ${JWT_SECRET:}
     jwt-issuer: mtbs-user-service
     internal-token: ${INTERNAL_TOKEN:}
+
+# Swagger UI dùng chung: mỗi mục là một service, đọc spec gateway chuyển tiếp sang.
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    urls:
+      - name: user-service
+        url: /api-docs/user-service
+      - name: movie-service
+        url: /api-docs/movie-service
+      - name: venue-service
+        url: /api-docs/venue-service
+      - name: booking-service
+        url: /api-docs/booking-service
+      - name: payment-service
+        url: /api-docs/payment-service
 
 eureka:
   instance:

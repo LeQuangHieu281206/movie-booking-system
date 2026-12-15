@@ -35,6 +35,14 @@ final class GatewayAuthorizationRules {
 
             rule(null, "/api/auth/**", Access.PUBLIC),
 
+            // Tài liệu API: Swagger UI và các spec gateway chuyển tiếp sang service.
+            rule(null, "/swagger-ui.html", Access.PUBLIC),
+            rule(null, "/swagger-ui/**", Access.PUBLIC),
+            rule(null, "/webjars/**", Access.PUBLIC),
+            rule(null, "/v3/api-docs", Access.PUBLIC),
+            rule(null, "/v3/api-docs/**", Access.PUBLIC),
+            rule(null, "/api-docs/**", Access.PUBLIC),
+
             rule(HttpMethod.GET, "/api/getMovies", Access.PUBLIC),
             rule(HttpMethod.GET, "/api/searchMovies", Access.PUBLIC),
             rule(HttpMethod.GET, "/api/getMovieById", Access.PUBLIC),
