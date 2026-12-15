@@ -207,13 +207,24 @@ var pickExtraSeat = function (done) {
     });
 };
 
+var trackedBookings = function () {
+    var raw = v("createdBookingIds");
+    if (!raw) { return []; }
+    try { return JSON.parse(raw); } catch (e) { return []; }
+};
+/** Ghi nhớ mọi vé do lần chạy này tạo ra để folder CLN xoá lại ở cuối. */
+var trackBooking = function (id) {
+    var list = trackedBookings();
+    if (list.indexOf(Number(id)) < 0) { list.push(Number(id)); }
+    setv("createdBookingIds", JSON.stringify(list));
+};
 var createBooking = function (seatVars, paymentMethod, done) {
     req("POST", "/api/createBooking",
         { showtimeId: num("showtimeId"),
           seatIds: seatVars.map(function (k) { return num(k); }),
           paymentMethod: paymentMethod },
         v("accessToken"), function (ok, msg, res) {
-            if (ok) { setv("lastBookingId", res.json().bookingId); }
+            if (ok) { setv("lastBookingId", res.json().bookingId); trackBooking(res.json().bookingId); }
             done(ok, msg, res);
         });
 };
@@ -723,12 +734,79 @@ pm.test("TC15 Path biến thể không bypass được quyền ADMIN", function 
             exec=open(os.path.join(OUT, "tc16_suggest_seats.js"), encoding="utf-8").read(),
         )],
     ),
+    dict(
+        name="CLN - Dọn dẹp dữ liệu kiểm thử",
+        setup='''
+// Bước cuối của bộ test: trả các ghế còn bị giữ và xoá mọi vé do lần chạy này tạo ra.
+// Vé đã thanh toán (PAID) bị payments.booking_id FK chặn xoá -> đếm vào cleanupSkipped.
+var releaseSeats = function (done) {
+    var keys = ["seatIdA", "seatIdB", "seatIdC", "seatIdD", "seatIdE"];
+    var left = keys.length, released = 0;
+    if (!left) { setv("cleanupReleased", 0); done(); return; }
+    keys.forEach(function (k) {
+        var seatId = num(k);
+        if (!seatId || !v("showtimeId")) {
+            if (--left === 0) { setv("cleanupReleased", released); done(); }
+            return;
+        }
+        req("POST", "/api/releaseShowtimeSeat",
+            { showtimeId: num("showtimeId"), seatId: seatId }, v("accessToken"),
+            function (ok) {
+                if (ok) { released++; }
+                if (--left === 0) { setv("cleanupReleased", released); done(); }
+            });
+    });
+};
+var deleteBookings = function (ids, done) {
+    var left = ids.length, deleted = 0, skipped = 0;
+    if (!left) { setv("cleanupDeleted", 0); setv("cleanupSkipped", 0); done(); return; }
+    ids.forEach(function (id) {
+        req("DELETE", "/api/deleteBooking?id=" + id, null, v("accessToken"), function (ok) {
+            if (ok) { deleted++; } else { skipped++; }
+            if (--left === 0) {
+                setv("cleanupDeleted", deleted);
+                setv("cleanupSkipped", skipped);
+                setv("createdBookingIds", "[]");
+                done();
+            }
+        });
+    });
+};
+var runCleanup = function () {
+    releaseSeats(function () { deleteBookings(trackedBookings(), function () { }); });
+};
+if (v("accessToken")) {
+    runCleanup();
+} else {
+    guard(env("customerEmail") && env("customerPassword"),
+        "SKIP: chưa có accessToken và chưa điền customerEmail/customerPassword trong environment");
+    loginMain(function (ok, data) {
+        guard(ok, "Đăng nhập để dọn dẹp thất bại: " + JSON.stringify(data));
+        runCleanup();
+    });
+}
+''',
+        requests=[dict(
+            method="GET", path="/api/getMovies", auth=None,
+            exec='''
+pm.test("CLN Dọn dẹp chạy xong", () => pm.expect(pm.response.code).to.equal(200));
+pm.test("CLN Báo cáo số ghế đã trả và số vé đã xoá", function () {
+    const released = v("cleanupReleased"), deleted = v("cleanupDeleted"), skipped = v("cleanupSkipped");
+    pm.expect(released, "bước dọn dẹp chưa chạy").to.not.be.undefined;
+    pm.expect(deleted, "bước dọn dẹp chưa chạy").to.not.be.undefined;
+    console.log("CLN: đã trả " + released + " ghế, xoá " + deleted + " vé, bỏ qua " + skipped
+        + " vé (đã xoá trước đó hoặc đã thanh toán nên không xoá được)");
+});
+'''),
+        ],
+    ),
 ]
 
 COLLECTION_VARS = [
     "showtimeId", "basePrice", "seatIdA", "seatIdB", "seatIdC", "seatIdD", "seatIdE",
     "accessToken", "adminToken", "customer2Token", "userId",
     "bookingId", "bookingCashId", "lastBookingId", "sepayTxnId", "sepayAmount", "sepayPayload",
+    "createdBookingIds", "cleanupReleased", "cleanupDeleted", "cleanupSkipped",
 ]
 
 # Chạy riêng một folder: biến collection của lần chạy trước không còn, nên nạp lại giá trị mặc

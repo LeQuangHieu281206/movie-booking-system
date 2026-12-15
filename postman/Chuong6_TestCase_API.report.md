@@ -24,3 +24,4 @@ Cột **Thực tế** điền sau khi chạy Postman Runner / Newman.
 | TC14 | Webhook giao dịch sau đúng tiền | Payment SUCCESS, vé PAID | |
 | TC15 | Gateway: thiếu/sai token, khách gọi API admin, path biến thể | 401, 403; không bypass | |
 | TC16 | Gợi ý ghế liền nhau trên sơ đồ thật | 2 ghế cùng hàng, liền số, đều AVAILABLE | |
+| CLN | Dọn dẹp: trả ghế còn giữ + xoá vé test | Không còn vé/ghế do lần chạy để lại | |
