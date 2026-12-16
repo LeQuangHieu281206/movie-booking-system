@@ -51,6 +51,20 @@ var call = function (method, path, body, done) {
     req(method, path, body, pm.collectionVariables.get("accessToken"), done);
 };
 
+/** Gọi webhook SePay kèm API key: thiếu key thì payment-service trả 401 khi đã cấu hình SEPAY_WEBHOOK_API_KEY. */
+var webhook = function (body, done) {
+    const header = { "Content-Type": "application/json" };
+    const key = env("sepayWebhookApiKey");
+    if (key) { header.Authorization = "Bearer " + key; }
+    pm.sendRequest({
+        url: env("baseUrl", "http://localhost:9080") + "/api/sepayWebhook", method: "POST", header: header,
+        body: { mode: "raw", raw: JSON.stringify(body) }
+    }, function (err, res) {
+        done(!err && res.code >= 200 && res.code < 300,
+             err ? err.message : res.code + " " + res.text(), res);
+    });
+};
+
 var v = function (name) { return pm.collectionVariables.get(name); };
 var num = function (name) { return Number(pm.collectionVariables.get(name)); };
 var setv = function (name, value) { pm.collectionVariables.set(name, value); return value; };
@@ -610,14 +624,15 @@ prepare(["seatIdC"], function () {
         req("POST", "/api/createPayment", { bookingId: v("bookingId") }, v("accessToken"), function (ok2, msg2, res) {
             guard(ok2, "Không tạo được QR thanh toán: " + msg2);
             guard(res.json().referenceCode === "DH" + v("bookingId"), "Mã đối soát không đúng: " + res.json().referenceCode);
+            // Vé 1 ghế: server tính totalAmount = basePrice x 1 nên số tiền phải chuyển = basePrice.
+            setv("sepayAmount", num("basePrice"));
+            sepayTxnId();
+            // Dựng payload sau khi createBooking/createPayment xong: script setup chạy bất đồng bộ,
+            // dựng ở ngoài callback sẽ lấy bookingId cũ của test case trước.
+            setv("sepayPayload", JSON.stringify(sepayBody(num("sepayTxnId"), num("basePrice"), "thanh toan ve", v("bookingId"))));
         });
     });
 });
-// Vé 1 ghế: server tính totalAmount = basePrice x 1 nên số tiền phải chuyển = basePrice.
-setv("sepayAmount", num("basePrice"));
-sepayTxnId();
-// Postman không tính biểu thức trong body: dựng sẵn JSON rồi để body dùng {{sepayPayload}}.
-setv("sepayPayload", JSON.stringify(sepayBody(num("sepayTxnId"), num("basePrice"), "thanh toan ve", v("bookingId"))));
 ''',
         requests=[dict(
             method="POST", path="/api/sepayWebhook", auth=None, sepay=True,
@@ -655,7 +670,7 @@ prepare(["seatIdD"], function () {
         req("POST", "/api/createPayment", { bookingId: v("bookingId") }, v("accessToken"), function (ok2, msg2) {
             guard(ok2, "Không tạo được QR thanh toán: " + msg2);
             sepayTxnId();
-            req("POST", "/api/sepayWebhook", sepayBody(num("sepayTxnId"), 5000, "chuyen thieu", v("bookingId")), null,
+            webhook(sepayBody(num("sepayTxnId"), 5000, "chuyen thieu", v("bookingId")),
                 function (ok3, msg3) { guard(ok3, "Webhook sai tiền phải trả 200: " + msg3); });
         });
     });
@@ -678,7 +693,7 @@ pm.test("TC13 Không có payment SUCCESS cho giao dịch sai tiền", function (
         name="TC14 - Webhook giao dịch thứ hai đúng tiền -> PAID",
         setup='''
 guard(v("bookingId") && v("sepayTxnId"), "Chưa có vé của TC13 — chạy TC13 trước");
-req("POST", "/api/sepayWebhook", sepayBody(num("sepayTxnId") + 1, num("basePrice"), "thanh toan bu", v("bookingId")), null,
+webhook(sepayBody(num("sepayTxnId") + 1, num("basePrice"), "thanh toan bu", v("bookingId")),
     function (ok, msg) { guard(ok, "Webhook đúng tiền thất bại: " + msg); });
 ''',
         requests=[dict(
